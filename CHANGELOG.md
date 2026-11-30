@@ -11,6 +11,17 @@ historial del repositorio y de `SPECS.md`.
 
 ---
 
+## [1.28.0] — 2026-11-30
+
+### Agregado
+
+- **Galería → Descargar Excel** (SPEC-015): un archivo con una hoja por tabla
+  de la pestaña: Etiquetas (todas), Defectos, Formato Rotograbado y Formato
+  Flexografía.
+- Caché del service worker a `calidad-v1.28.0`.
+
+---
+
 ## [1.27.1] — 2026-11-30
 
 ### Cambiado

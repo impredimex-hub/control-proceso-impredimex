@@ -8,7 +8,7 @@ implementar el código.
 
 **Versión objetivo:** 1.0 — reconstrucción desde cero
 **Fecha:** 9 de septiembre de 2026
-**Versión vigente:** 1.27.1 — estados revisados contra el código el 26 de
+**Versión vigente:** 1.28.0 — estados revisados contra el código el 26 de
 noviembre de 2026
 **Metodología:** Spec-Driven Development (SDD)
 
@@ -880,6 +880,19 @@ mes.
 
 La inspección consulta la galería desde la v1.4.0 (SPEC-016).
 
+
+### Descargar Galería (v1.28.0)
+El botón **Descargar Excel** (todos los papeles) baja un archivo con una hoja
+por tabla de la pestaña:
+- **Etiquetas**: todas, sin el filtro de búsqueda ni de tipo, en orden de
+  clave, con las 15 columnas de la galería y los números como números;
+- **Defectos**: número y nombre del catálogo (SPEC-022);
+- **Formato Rotograbado** y **Formato Flexografía** (SPEC-028): requisitos
+  previos, puntos con estándar, tipo, rango y si van en seguimiento (con lo que
+  el administrador haya cambiado), y el área libre del cierre.
+
+Archivo `Galeria_Calidad_<AAAA-MM-DD>.xlsx`, con el formato de las demás
+exportaciones.
 ---
 
 # SPEC-016 — Etiqueta y turno automáticos en la inspección

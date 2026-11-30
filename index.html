@@ -701,6 +701,8 @@ td.td-b .m-sel,th .m-sel{width:16px;height:16px;margin:0 6px 0 0;vertical-align:
       </div>
       <div class="gal-acciones">
         <span id="g-cuenta">—</span>
+        <!-- SPEC-015 (v1.28.0): todas las tablas de Galería en un Excel, una hoja por tabla -->
+        <button class="btn btn-2 btn-sm" id="g-descargar" onclick="descargarGaleria()">Descargar Excel</button>
         <button class="btn btn-2 btn-sm" onclick="leerGaleria(true)">Actualizar</button>
         <button class="btn btn-2 btn-sm g-admin" onclick="document.getElementById('g-excel').click()">Cargar Excel</button>
         <button class="btn btn-sm g-admin" onclick="abrirEtiqueta(null)">Nueva etiqueta</button>
@@ -4509,6 +4511,68 @@ function leerGaleria(forzar){
     throw e;
   }).finally(()=>{ galLeyendo = null; });
   return galLeyendo;
+}
+
+/* ── SPEC-015 (v1.28.0): descargar Galería completa ──
+   Un archivo con una hoja por tabla de la pestaña: Etiquetas (todas, sin el
+   filtro de búsqueda), Defectos y un formato de arranque por área. */
+function hojaExcel(cols, filas){
+  const borde = {style:'thin', color:{rgb:'C9D3E3'}}, bordes = {top:borde, bottom:borde, left:borde, right:borde};
+  const sCab = {font:{bold:true, color:{rgb:'FFFFFF'}}, fill:{patternType:'solid', fgColor:{rgb:'003580'}},
+                alignment:{horizontal:'center', vertical:'center', wrapText:true}, border:bordes};
+  const ws = {};
+  cols.forEach((c,j)=>{ ws[XLSX.utils.encode_cell({r:0,c:j})] = {v:c.t, t:'s', s:sCab}; });
+  filas.forEach((f,i)=>{
+    const relleno = i%2 ? {fill:{patternType:'solid', fgColor:{rgb:'EEF3FA'}}} : {};
+    cols.forEach((c,j)=>{
+      const v = f[j], st = {border:bordes, alignment:{vertical:'top', wrapText:!!c.largo}, ...relleno};
+      ws[XLSX.utils.encode_cell({r:i+1,c:j})] = typeof v==='number' && Number.isFinite(v)
+        ? {v, t:'n', s:{...st, alignment:{horizontal:'right', vertical:'top'}}}
+        : {v: v==null ? '' : String(v), t:'s', s:st};
+    });
+  });
+  const rango = XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:Math.max(filas.length,1), c:cols.length-1}});
+  ws['!ref'] = rango; if(filas.length) ws['!autofilter'] = {ref:rango};
+  ws['!cols'] = cols.map(c=>({wch:c.w})); ws['!rows'] = [{hpt:28}];
+  return ws;
+}
+async function descargarGaleria(){
+  const btn = $('g-descargar'); btn.disabled = true; btn.textContent = 'Preparando…';
+  try{
+    const gal = await leerGaleria(false);
+    const wb = XLSX.utils.book_new();
+    // 1. Etiquetas, en orden de clave, con los números como números.
+    const ancho = {Etiq:10, Nombre_etiq:46, Tipo:16, Cliente:40, Estatus:9, Tipo_tinta:14};
+    const cEtq = GAL_CAMPOS.map(k=>({t:k, w:ancho[k]||12, largo:k==='Nombre_etiq'||k==='Cliente'}));
+    const etqs = Object.keys(gal||{}).sort((a,b)=>a.localeCompare(b,'es',{numeric:true})).map(k=>{
+      const e = gal[k]||{};
+      return GAL_CAMPOS.map(c=>{ const v = e[c];
+        if(GAL_NUMERICOS.has(c) && v!=='' && v!=null && Number.isFinite(+v)) return +v;
+        return c==='Etiq' ? (v||k) : v; });
+    });
+    XLSX.utils.book_append_sheet(wb, hojaExcel(cEtq, etqs), 'Etiquetas');
+    // 2. Defectos
+    XLSX.utils.book_append_sheet(wb, hojaExcel([{t:'#', w:6}, {t:'Defecto', w:34}],
+      catalogoDefectos().map(x=>[x.numero||null, x.nombre])), 'Defectos');
+    // 3. Un formato de arranque por área (SPEC-028), con lo que el administrador cambió.
+    const cF = [{t:'Sección', w:28}, {t:'#', w:5}, {t:'Punto', w:34, largo:true}, {t:'Estándar', w:30, largo:true},
+                {t:'Tipo', w:24}, {t:'Rango', w:16}, {t:'En seguimiento', w:15}];
+    Object.keys(FORMATOS_BASE).forEach(area=>{
+      const f = formatoArea(area);
+      const filas = [
+        ...REQUISITOS_ARRANQUE.map((r,i)=>['Requisitos previos', i+1, r.t, 'Sí', 'Sí / No', '', '—']),
+        ...f.puntos.map((p,i)=>['Verificación contra estándar', i+1, p.t, p.std,
+          p.tipo==='medida' ? 'Medida (mm) contra galería' : p.tipo==='grado' ? 'Grado '+GRADOS_BARRAS[0]+'–'+GRADOS_BARRAS[GRADOS_BARRAS.length-1] : 'Visual',
+          p.tipo==='medida' ? (p.tol ? '± '+fmtNum(p.tol)+' mm' : 'Sin definir') : p.tipo==='grado' ? (p.gradoMin ? 'Mínimo '+p.gradoMin : 'Sin definir') : '',
+          p.seg ? 'Sí' : 'No']),
+        ['Cierre del arranque', 1, 'El área queda libre del trabajo del pedido anterior', 'Sí', 'Sí / No', '', '—']
+      ];
+      XLSX.utils.book_append_sheet(wb, hojaExcel(cF, filas), ('Formato ' + f.nombre).slice(0,31));
+    });
+    XLSX.writeFile(wb, `Galeria_Calidad_${fechaLocal()}.xlsx`);
+    toast('Galería descargada');
+  }catch(e){ toast('No se pudo descargar: ' + e.message); }
+  finally{ btn.disabled = false; btn.textContent = 'Descargar Excel'; }
 }
 
 function poblarTiposGaleria(){

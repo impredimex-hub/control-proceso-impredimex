@@ -8,7 +8,7 @@ implementar el código.
 
 **Versión objetivo:** 1.0 — reconstrucción desde cero
 **Fecha:** 9 de septiembre de 2026
-**Versión vigente:** 1.28.0 — estados revisados contra el código el 26 de
+**Versión vigente:** 1.29.0 — estados revisados contra el código el 26 de
 noviembre de 2026
 **Metodología:** Spec-Driven Development (SDD)
 
@@ -790,6 +790,15 @@ misma tabla.
 Selector de mes (por el inicio de cada grupo) o todo el histórico; por omisión,
 el mes en curso. Los grupos van del más reciente al más antiguo por su última
 actividad.
+
+### Exportar a Excel (v1.29.0)
+Botón **Exportar a Excel** junto al periodo (todos los papeles). Una hoja,
+«Inspecciones», con una fila por evento del periodo elegido, en el mismo orden
+que la tabla. Cada fila lleva los datos de su etiqueta para poder filtrar:
+máquina, OP, etiqueta, nombre, cliente, estado de la corrida, fecha, hora,
+evento, resultado, detalle, operador y auditor. Tabla y Excel salen de la misma
+función, así que dicen lo mismo. Archivo `Inspecciones_Calidad_<AAAA-MM>.xlsx`
+(o `_historico_<fecha>` con todo el histórico).
 
 ### Reglas de negocio
 - La ven los tres papeles.

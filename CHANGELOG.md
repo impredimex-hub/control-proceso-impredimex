@@ -11,6 +11,17 @@ historial del repositorio y de `SPECS.md`.
 
 ---
 
+## [1.29.0] — 2026-11-30
+
+### Agregado
+
+- **Historial → Inspecciones registradas → Exportar a Excel** (SPEC-014): una
+  fila por evento (arranque, seguimiento y cierre) del periodo elegido, con los
+  datos de la etiqueta en cada fila.
+- Caché del service worker a `calidad-v1.29.0`.
+
+---
+
 ## [1.28.0] — 2026-11-30
 
 ### Agregado

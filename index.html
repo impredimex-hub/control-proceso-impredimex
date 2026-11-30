@@ -672,6 +672,7 @@ td.td-b .m-sel,th .m-sel{width:16px;height:16px;margin:0 6px 0 0;vertical-align:
       <div class="gal-acciones" style="margin-top:0">
         <select id="hi-mes" class="r-mes" aria-label="Periodo" onchange="pintarHistorial()"></select>
         <span id="hi-cuenta" class="r-cuenta">—</span>
+        <button class="btn btn-2 btn-sm" onclick="exportarHistorial()">Exportar a Excel</button>
       </div>
       <div id="lista-historial"></div>
     </div>
@@ -2443,56 +2444,83 @@ function gruposHistorial(){
   });
   return [...grupos.values()].filter(x=>x.ev.length).sort((a,b)=>b.ultimo-a.ultimo);
 }
-function pintarHistorial(){
+// Los datos de un evento del historial, igual para la tabla y para el Excel.
+// ok: true (verde), false (rojo) o null (neutro).
+function datosEvento(e){
+  const x = e.x;
+  if(e.tipo==='cierre'){
+    const dur = duracion(x.inicioTs, x.cerradaTs), rev = +x.revisiones||0;
+    return {f: fechaHora(x.cerradaFecha,''), h: x.cerradaHora||'', evento:'Cierre', cierre:true,
+      res: x.motivoCierre==='nuevo arranque' ? 'nuevo arranque' : 'terminada', ok:null,
+      det: [[dur ? 'Duró '+dur : '', rev+' revisi'+(rev===1?'ón':'ones'), x.masters ? 'último master '+x.masters : ''].filter(Boolean).join(' · ')],
+      ope:'', aud: x.cerradaPorNombre||''};
+  }
+  let f, h;
+  if(x.fecha){ f = x.fecha.split('-').reverse().join('/'); h = x.hora||''; }
+  else { const d = new Date(x.ts); f = isNaN(d)||!x.ts ? '' : fechaLocal(d).split('-').reverse().join('/'); h = isNaN(d)||!x.ts ? '' : horaLocal(d); }
+  const det = [];
+  if(e.tipo==='arranque'){
+    if(x.motivos && x.motivos.length) det.push(...x.motivos);
+    if(x.comentarios) det.push('Comentarios: '+x.comentarios);
+    return {f, h, evento: 'Arranque' + (x.intento>1 ? ' · intento '+x.intento : ''), res: x.resultado, ok: x.resultado==='liberado',
+            det, ope: x.operadorNombre||'', aud: x.inspectorNombre||''};
+  }
+  if(x.puntosNoCumple && x.puntosNoCumple.length) det.push('No cumple: '+x.puntosNoCumple.join(', '));
+  if(x.variablesDesviadas && x.variablesDesviadas.length) det.push('Variables desviadas: '+x.variablesDesviadas.join(', '));
+  const hz = x.hallazgoId && DB.hallazgos.find(y=>y._id===x.hallazgoId);
+  if(hz) det.push(`Acción: ${hz.defecto||''} (${hz.estado==='cerrada' ? 'cerrada' : 'abierta'})`);
+  return {f, h, evento: x.etapa==='arranque' ? 'Inspección de arranque' : x.master ? 'Seguimiento · master '+x.master : x.corridaId ? 'Seguimiento' : 'Inspección',
+          res: x.resultado, ok: x.resultado==='pasa', det, ope: x.operadorNombre||'', aud: x.inspectorNombre||''};
+}
+const estadoGrupo = gr => gr.corrida ? (gr.corrida.estado==='activa' ? 'activa' : 'terminada') : '';
+// Los grupos del periodo elegido.
+function gruposDelPeriodo(){
   const mes = $('hi-mes') ? $('hi-mes').value : '';
   const todos = gruposHistorial();
-  const grupos = mes ? todos.filter(gr=>fechaLocal(new Date(gr.inicio)).slice(0,7)===mes) : todos;
+  return mes ? todos.filter(gr=>fechaLocal(new Date(gr.inicio)).slice(0,7)===mes) : todos;
+}
+function pintarHistorial(){
+  const mes = $('hi-mes') ? $('hi-mes').value : '';
+  const grupos = gruposDelPeriodo();
   const n = grupos.reduce((a,gr)=>a+gr.ev.filter(e=>e.tipo!=='cierre').length, 0);
   if($('hi-cuenta')) $('hi-cuenta').textContent = grupos.length
     ? `${grupos.length} etiqueta${grupos.length===1?'':'s'} · ${n} registro${n===1?'':'s'}` : '';
   if(!grupos.length){ $('lista-historial').innerHTML = `<div class="vacio">${mes ? 'Sin inspecciones en '+nombreMes(mes)+'.' : 'Todavía no hay inspecciones.'}</div>`; return; }
   const admin = sesion.rol==='ADMIN', cols = admin ? 8 : 7;
   const pill = (t, ok) => `<span class="pill ${ok===true?'p-green':ok===false?'p-red':'p-navy'}">${esc(t)}</span>`;
-  const fh = ts => { const d = new Date(ts); return isNaN(d)||!ts ? ['',''] : [fechaLocal(d).split('-').reverse().join('/'), horaLocal(d)]; };
-  const fila = (e) => {
-    const x = e.x;
-    if(e.tipo==='cierre'){
-      const [f,h] = [fechaHora(x.cerradaFecha,'') , x.cerradaHora||''];
-      const dur = duracion(x.inicioTs, x.cerradaTs);
-      return `<tr class="hi-cierre"><td>${esc(f)}</td><td>${esc(h)}</td><td><b>Cierre</b></td>
-        <td>${pill(x.motivoCierre==='nuevo arranque' ? 'nuevo arranque' : 'terminada')}</td>
-        <td>${[dur ? 'Duró '+dur : '', (+x.revisiones||0)+' revisi'+((+x.revisiones||0)===1?'ón':'ones'), x.masters ? 'último master '+x.masters : ''].filter(Boolean).map(esc).join(' · ')}</td>
-        <td>—</td><td>${esc(x.cerradaPorNombre||'')}</td>${admin ? '<td></td>' : ''}</tr>`;
-    }
-    const [f,h] = x.fecha ? [x.fecha.split('-').reverse().join('/'), x.hora||''] : fh(x.ts);
-    let evento, res, det = [];
-    if(e.tipo==='arranque'){
-      evento = 'Arranque' + (x.intento>1 ? ' · intento '+x.intento : '');
-      res = pill(x.resultado, x.resultado==='liberado');
-      if(x.motivos && x.motivos.length) det.push(...x.motivos);
-      if(x.comentarios) det.push('Comentarios: '+x.comentarios);
-    } else {
-      evento = x.etapa==='arranque' ? 'Inspección de arranque' : x.master ? 'Seguimiento · master '+x.master : x.corridaId ? 'Seguimiento' : 'Inspección';
-      res = pill(x.resultado, x.resultado==='pasa');
-      if(x.puntosNoCumple && x.puntosNoCumple.length) det.push('No cumple: '+x.puntosNoCumple.join(', '));
-      if(x.variablesDesviadas && x.variablesDesviadas.length) det.push('Variables desviadas: '+x.variablesDesviadas.join(', '));
-      const hz = x.hallazgoId && DB.hallazgos.find(y=>y._id===x.hallazgoId);
-      if(hz) det.push(`Acción: ${hz.defecto||''} (${hz.estado==='cerrada' ? 'cerrada' : 'abierta'})`);
-    }
-    return `<tr><td>${esc(f)}</td><td>${esc(h)}</td><td><b>${esc(evento)}</b></td><td>${res}</td>
-      <td class="hi-det">${det.length ? det.map(esc).join('<br>') : '<span class="a-vacio">—</span>'}</td>
-      <td>${esc(x.operadorNombre||'')}</td><td>${esc(x.inspectorNombre||'')}</td>
-      ${admin ? `<td class="td-b">${btnBorrar(e.tipo==='arranque' ? 'arranque' : 'inspeccion', x._id)}</td>` : ''}</tr>`;
+  const fila = e => {
+    const d = datosEvento(e);
+    return `<tr${d.cierre ? ' class="hi-cierre"' : ''}><td>${esc(d.f)}</td><td>${esc(d.h)}</td><td><b>${esc(d.evento)}</b></td><td>${pill(d.res, d.ok)}</td>
+      <td class="hi-det">${d.det.length ? d.det.map(esc).join('<br>') : '<span class="a-vacio">—</span>'}</td>
+      <td>${d.ope ? esc(d.ope) : '—'}</td><td>${esc(d.aud)}</td>
+      ${admin ? `<td class="td-b">${d.cierre ? '' : btnBorrar(e.tipo==='arranque' ? 'arranque' : 'inspeccion', e.x._id)}</td>` : ''}</tr>`;
   };
   $('lista-historial').innerHTML = `<div class="gal-tabla-wrap" style="max-height:70vh"><table class="gal-tabla hi-tabla">
     <thead><tr><th>Fecha</th><th>Hora</th><th>Evento</th><th>Resultado</th><th>Detalle</th><th>Operador</th><th>Auditor</th>${admin ? '<th>Borrar</th>' : ''}</tr></thead>
     <tbody>${grupos.map(gr=>{
-      const c = gr.corrida;
-      const estado = c ? (c.estado==='activa' ? '<span class="pill p-green">activa</span>' : '<span class="pill p-navy">terminada</span>') : '';
+      const est = estadoGrupo(gr);
+      const estado = est ? `<span class="pill ${est==='activa' ? 'p-green' : 'p-navy'}">${est}</span>` : '';
       return `<tr class="hi-grupo"><td colspan="${cols}"><b>${esc(gr.maquina||'')}</b>${gr.op ? ' · '+esc(conOP(gr.op)) : ''} · etiqueta <b>${esc(gr.etiqueta)}</b>
         ${gr.nombre ? ' · '+esc(gr.nombre) : ''}${gr.cliente ? ' · <span class="hi-cli">'+esc(gr.cliente)+'</span>' : ''} ${estado}</td></tr>` +
         gr.ev.map(fila).join('');
     }).join('')}</tbody></table></div>`;
+}
+// SPEC-014 (v1.29.0): el periodo elegido, una fila por evento; cada fila lleva los
+// datos de su etiqueta para poder filtrar en Excel. Mismo orden que la tabla.
+function exportarHistorial(){
+  const grupos = gruposDelPeriodo();
+  if(!grupos.length){ toast('No hay inspecciones que exportar'); return; }
+  const cols = [{t:'Máquina', w:9}, {t:'OP', w:10}, {t:'Etiqueta', w:10}, {t:'Nombre de etiqueta', w:40, largo:true},
+    {t:'Cliente', w:34, largo:true}, {t:'Corrida', w:11}, {t:'Fecha', w:11}, {t:'Hora', w:7}, {t:'Evento', w:22},
+    {t:'Resultado', w:14}, {t:'Detalle', w:48, largo:true}, {t:'Operador', w:30, largo:true}, {t:'Auditor', w:30, largo:true}];
+  const filas = [];
+  grupos.forEach(gr=>{ gr.ev.forEach(e=>{ const d = datosEvento(e);
+    filas.push([gr.maquina||'', gr.op||'', gr.etiqueta||'', gr.nombre||'', gr.cliente||'', estadoGrupo(gr),
+      d.f, d.h, d.evento, d.res, d.det.join(' · '), d.ope, d.aud]); }); });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, hojaExcel(cols, filas), 'Inspecciones');
+  const mes = $('hi-mes').value;
+  XLSX.writeFile(wb, mes ? `Inspecciones_Calidad_${mes}.xlsx` : `Inspecciones_Calidad_historico_${fechaLocal()}.xlsx`);
 }
 
 /* ═══════════════ COMPORTAMIENTO EN EL TIEMPO (SPEC-004) ═══════════════

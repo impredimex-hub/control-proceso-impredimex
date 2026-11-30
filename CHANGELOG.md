@@ -11,6 +11,18 @@ historial del repositorio y de `SPECS.md`.
 
 ---
 
+## [1.27.1] — 2026-11-30
+
+### Cambiado
+
+- **Merma → Registro de rechazo**: nómina y nombre del inspector se llenan
+  solos con quien entró a la app, con cualquier perfil, y no se editan
+  (SPEC-017). Antes solo se llenaban para el perfil Inspector. Al editar un
+  folio, el administrador conserva el inspector que tenía y lo puede corregir.
+- Caché del service worker a `calidad-v1.27.1`.
+
+---
+
 ## [1.27.0] — 2026-11-27
 
 ### Cambiado

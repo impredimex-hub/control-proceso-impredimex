@@ -767,7 +767,8 @@ td.td-b .m-sel,th .m-sel{width:16px;height:16px;margin:0 6px 0 0;vertical-align:
       </div>
       <div id="r-aviso-ope"></div>
       <div class="row r-persona">
-        <div><label>Nómina Inspector</label><input id="r-nom-ins" inputmode="numeric" autocomplete="off"
+        <!-- SPEC-017 (v1.27.1): al capturar, el inspector es quien entró a la app -->
+        <div><label>Nómina Inspector · automático</label><input id="r-nom-ins" inputmode="numeric" autocomplete="off"
           oninput="rPersonaEscrita('ins')" onchange="rBuscarPersona('ins')"></div>
         <div><label>Nombre inspector</label><textarea id="r-nombre-ins" class="derivado" rows="1" readonly tabindex="-1"></textarea></div>
       </div>
@@ -2674,10 +2675,8 @@ function prepararMerma(){
       MAQUINAS.map(m=>`<option value="${m.id}">${m.id} · ${m.area}</option>`).join('');
     agregarDefectoRechazo();
     pintarMesesExcel();
-    // El inspector que captura no tiene que escribir su propia nómina.
-    if(sesion.rol==='INSPECTOR' && !$('r-nom-ins').value){
-      $('r-nom-ins').value = sesion.nomina; rBuscarPersona('ins');
-    }
+    // SPEC-017 (v1.27.1): el inspector es quien entró, con cualquier perfil.
+    if(!rEditando) fijarInspectorSesion();
   }
   if(!rTablaLista){ rTablaLista = true; leerTablaRechazos(); }
 }
@@ -3970,6 +3969,7 @@ async function editarRechazo(id){
   $('r-etiqueta').value = r.etiqueta || ''; rEtiquetaEscrita();
   $('r-maquina').value = r.maquina || '';
   $('r-maq-genera').value = r.maquinaGenera || '';
+  soltarInspector();                                   // SPEC-017: al editar se conserva el del folio
   R_PERSONAS.forEach(p=>{ $('r-nom-'+p.id).value = r[p.campo+'Nomina'] || ''; rPersonaEscrita(p.id); });
   $('r-defectos').innerHTML = '';
   const defs = defectosDe(r);
@@ -4005,8 +4005,18 @@ function terminarEdicion(){
   $('r-guardar').textContent = 'Registrar rechazo';
   $('r-err').textContent = '';
   limpiarRechazo();
-  $('r-nom-ins').value = sesion.rol==='INSPECTOR' ? sesion.nomina : '';
-  rPersonaEscrita('ins'); if($('r-nom-ins').value) rBuscarPersona('ins');
+  fijarInspectorSesion();
+}
+// SPEC-017 (v1.27.1): al capturar, nómina y nombre del inspector son los de quien
+// entró a la app, sea cual sea su perfil, y no se editan. Al editar un folio
+// (solo administrador) se conserva y se puede corregir el inspector que tenía.
+function fijarInspectorSesion(){
+  const e = $('r-nom-ins');
+  e.value = sesion.nomina; e.readOnly = true; e.tabIndex = -1; e.classList.add('derivado-m');
+  rPersonaEscrita('ins'); rBuscarPersona('ins');
+}
+function soltarInspector(){
+  const e = $('r-nom-ins'); e.readOnly = false; e.tabIndex = 0; e.classList.remove('derivado-m');
 }
 
 // Lo que hay que sumar o restar al resumen para pasar de `antes` a `despues`.

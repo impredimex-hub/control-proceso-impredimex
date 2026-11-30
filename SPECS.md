@@ -8,7 +8,7 @@ implementar el código.
 
 **Versión objetivo:** 1.0 — reconstrucción desde cero
 **Fecha:** 9 de septiembre de 2026
-**Versión vigente:** 1.27.0 — estados revisados contra el código el 26 de
+**Versión vigente:** 1.27.1 — estados revisados contra el código el 26 de
 noviembre de 2026
 **Metodología:** Spec-Driven Development (SDD)
 
@@ -959,7 +959,7 @@ pestaña Merma**, que no cambia, mientras se decide si la sustituye.
 | Nombre Supervisor | **Se deriva** de la nómina, desde el padrón de RRHH |
 | Nómina Operador | Se escribe. Obligatorio |
 | Nombre operador | **Se deriva** de la nómina, desde el padrón de RRHH |
-| Nómina Inspector | Se escribe; si quien captura es `INSPECTOR`, ya viene con su nómina. Obligatorio |
+| Nómina Inspector | **Automática** desde la v1.27.1: la de quien entró a la app, con cualquier perfil, y no se edita. Al editar un folio (administrador) se conserva la que tenía y se puede corregir. Obligatorio |
 | Nombre inspector | **Se deriva** de la nómina, desde el padrón de RRHH |
 | Defecto | Se elige de los 40 defectos (SPEC-008). Obligatorio |
 | Cantidad rechazada (metros lineales) | Número mayor que cero. Obligatorio |

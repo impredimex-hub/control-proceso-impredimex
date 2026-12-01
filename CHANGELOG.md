@@ -11,6 +11,29 @@ historial del repositorio y de `SPECS.md`.
 
 ---
 
+## [1.33.0] — 2026-12-01
+
+### Cambiado
+
+- **El supervisor ya no cierra: registra su acción y Calidad le da el cierre**
+  (SPEC-034), en las dos tablas de Acciones.
+  - «Atender y cerrar» pasa a **Atender**; la acción queda **Por cerrar**.
+  - El **administrador** o el **inspector que detectó** (el del hallazgo o el
+    del folio) la **Cierra** (comentario opcional) o la **Regresa** (comentario
+    obligatorio). Regresada, vuelve al supervisor con el comentario a la vista.
+  - Cada paso queda en un historial del registro.
+- Filtros: Acciones de la inspección con **Abiertas / Por cerrar / Cerradas /
+  Todas** (el Inspector ve primero Por cerrar); Acciones de merma con **Todas /
+  Sin acción / Por cerrar / Cerradas / Quitadas**.
+- Columnas nuevas: Atendió, Fecha de atención y Comentario de cierre
+  (inspección); Estado de la acción, Cerró, Fecha de cierre y Comentario
+  (merma).
+- Las acciones de merma registradas antes se leen como Por cerrar; los
+  hallazgos ya cerrados siguen cerrados.
+- Caché del service worker a `calidad-v1.33.0`.
+
+---
+
 ## [1.32.0] — 2026-12-01
 
 ### Agregado

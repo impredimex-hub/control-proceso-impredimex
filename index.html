@@ -370,6 +370,10 @@ td.td-b .m-sel,th .m-sel{width:16px;height:16px;margin:0 6px 0 0;vertical-align:
 .gal-tabla.r-tabla td.a-acc{white-space:normal;min-width:220px;max-width:320px;line-height:1.4}
 .gal-tabla.r-tabla td.a-rec .r-acc,.gal-tabla.r-tabla td.a-acc .r-acc{display:block;margin-top:5px}
 .a-vacio{color:var(--text3);font-style:italic}
+.a-regreso{font-size:11.5px;color:var(--red);background:var(--red-bg);border-radius:6px;padding:4px 7px;margin:2px 0 5px;white-space:normal}
+.a-quien{font-size:11px;color:var(--text2);margin-top:3px}
+.a-btns{display:flex;gap:6px;margin-top:5px}
+.a-btns .r-acc{margin:0}
 .a-def{font-size:10.5px;font-weight:700;color:var(--navy);letter-spacing:.03em;margin-bottom:3px}
 /* En los renglones del segundo defecto en adelante, la primera celda es el
    Defecto (el Folio viene de la celda alta de arriba). Por eso aquí la columna
@@ -651,6 +655,7 @@ td.td-b .m-sel,th .m-sel{width:16px;height:16px;margin:0 6px 0 0;vertical-align:
         <span id="i-cuenta" class="r-cuenta">—</span>
         <select id="f-estado" class="r-mes" aria-label="Estado" onchange="pintarAcciones()">
           <option value="abierta">Abiertas</option>
+          <option value="atendida">Por cerrar</option>
           <option value="cerrada">Cerradas</option>
           <option value="">Todas</option>
         </select>
@@ -669,7 +674,7 @@ td.td-b .m-sel,th .m-sel{width:16px;height:16px;margin:0 6px 0 0;vertical-align:
       <div class="gal-acciones">
         <span id="a-cuenta" class="r-cuenta">—</span>
         <select id="a-filtro" class="r-mes" aria-label="Filtro" onchange="repintarVista('acciones')">
-          <option value="">Todas</option><option value="sin">Sin acción</option><option value="con">Con acción</option>
+          <option value="">Todas</option><option value="sin">Sin acción</option><option value="porcerrar">Por cerrar</option><option value="cerrada">Cerradas</option>
           <option value="quitadas">Quitadas</option>
         </select>
         <select id="a-mes" class="r-mes" aria-label="Periodo" onchange="leerTablaRechazos('acciones')"></select>
@@ -2066,8 +2071,9 @@ async function planBorrado(tipo, id){
   }
   // v1.24.0: en Acciones de la inspección se borra solo la corrección; el hallazgo se reabre.
   if(tipo==='correccion'){
-    const h = DB.hallazgos.find(x=>x._id===id); if(!h || h.estado!=='cerrada') return null;
-    const campos = ['correccion','cerradoPorNomina','cerradoPorNombre','fechaCierre','tsCierre'];
+    const h = DB.hallazgos.find(x=>x._id===id); if(!h || !h.correccion) return null;
+    const campos = ['correccion','cerradoPorNomina','cerradoPorNombre','fechaCierre','tsCierre','comentarioCierre',     // SPEC-034
+                    'atendidoPorNomina','atendidoPorNombre','fechaAtencion','tsAtencion','regresada','regresoComentario','regresoPorNomina','regresoPorNombre','regresoEn'];
     return {titulo:'Borrar la corrección',
       detalle:`${h.fecha||''} · ${h.maquina||''} · ${h.defecto||''}${h.correccion ? ' · «'+h.correccion+'»' : ''}`,
       aviso:'El hallazgo se queda y vuelve a quedar abierto. La causa no cambia.',
@@ -2372,8 +2378,11 @@ const I_COLUMNAS = [
   {t:'Operador',           v:h=>h.operadorNombre ? `${h.operadorNombre} (${h.operadorNomina})` : '', w:32},   // SPEC-027
   {t:'Supervisor',         v:h=>h.supervisorNombre ? `${h.supervisorNombre} (${h.supervisorNomina})` : '', w:32},   // SPEC-033
   {t:'Auditor',            v:h=>h.inspectorNombre ? `${h.inspectorNombre} (${h.inspectorNomina})` : '', w:32},
+  {t:'Atendió',            v:h=>h.atendidoPorNombre ? `${h.atendidoPorNombre} (${h.atendidoPorNomina})` : '', w:32},   // SPEC-034
+  {t:'Fecha de atención',  v:h=>h.fechaAtencion,     w:12},
   {t:'Cerró',              v:h=>h.cerradoPorNombre ? `${h.cerradoPorNombre} (${h.cerradoPorNomina})` : '', w:32},
-  {t:'Fecha de cierre',    v:h=>h.fechaCierre,       w:12}
+  {t:'Fecha de cierre',    v:h=>h.fechaCierre,       w:12},
+  {t:'Comentario de cierre', v:h=>h.comentarioCierre, w:36, largo:true}
 ];
 
 // SPEC-033 (v1.32.0): filtro de supervisor, común a las dos tablas de Acciones.
@@ -2403,17 +2412,20 @@ function accionesFiltradas(){
   const estado = $('f-estado').value, mes = $('i-mes').value;
   return DB.hallazgos
     .filter(pasaSupervisor)
-    .filter(h=>!estado || (h.estado||'abierta')===estado)
+    .filter(h=>!estado || estadoHallazgo(h)===estado)
     .filter(h=>!mes || String(h.fecha||'').slice(0,7)===mes)
     .sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||'')) || (b.ts||0)-(a.ts||0));
 }
 
+let fEstadoInicial = false;
 function pintarAcciones(){
   if(!$('i-mes').options.length){ pintarMesesExcel('i-mes'); $('i-mes').value = ''; }   // todo, para no esconder abiertas viejas
+  // SPEC-034: al inspector le toca dar cierre: ve primero lo que está por cerrar.
+  if(!fEstadoInicial){ fEstadoInicial = true; if(sesion.rol==='INSPECTOR') $('f-estado').value = 'atendida'; }
   pintarSupervisores();
   const list = accionesFiltradas();
-  const abiertas = list.filter(h=>(h.estado||'abierta')!=='cerrada').length;
-  $('i-cuenta').textContent = list.length ? `${list.length} hallazgo${list.length===1?'':'s'} · ${abiertas} abierto${abiertas===1?'':'s'}` : '';
+  const abiertas = list.filter(h=>estadoHallazgo(h)==='abierta').length, porCerrar = list.filter(h=>estadoHallazgo(h)==='atendida').length;
+  $('i-cuenta').textContent = list.length ? `${list.length} hallazgo${list.length===1?'':'s'} · ${abiertas} abierto${abiertas===1?'':'s'} · ${porCerrar} por cerrar` : '';
   if(!list.length){ $('lista-acciones').innerHTML='<div class="vacio">Sin acciones que mostrar.</div>'; return; }
 
   // SPEC-002: quien detecta no cierra. Solo supervisor y admin pueden cerrar.
@@ -2422,16 +2434,31 @@ function pintarAcciones(){
   // SPEC-033: el supervisor de producción solo atiende las que le corresponden.
   const fmt = v => v==null ? '' : (typeof v==='number' ? v.toLocaleString('es-MX') : String(v));
   const cuerpo = list.map((h,i)=>{
-    const cerrada = h.estado==='cerrada';
-    const correccion = cerrada ? esc(h.correccion||'')
-      : puedeCerrarHallazgo(h) ? `<span class="a-vacio">Pendiente</span><button class="r-acc" onclick="abrirCierre('${esc(h._id)}')">Atender y cerrar</button>`
-      : `<span class="a-vacio">${h.supervisorNombre ? 'Le corresponde a '+esc(h.supervisorNombre) : 'Pendiente de que un supervisor la atienda'}</span>`;
+    const est = estadoHallazgo(h), id = esc(h._id);
+    // SPEC-034: abierta → el supervisor atiende → por cerrar → Calidad cierra o regresa.
+    let correccion = '';
+    if(h.regresada && est==='abierta')
+      correccion += `<div class="a-regreso">Regresada por ${esc(h.regresoPorNombre||'')}: ${esc(h.regresoComentario||'')}</div>`;
+    if(h.correccion) correccion += esc(h.correccion);
+    if(est==='abierta'){
+      correccion += puedeCerrarHallazgo(h)
+        ? `${h.correccion ? '' : '<span class="a-vacio">Pendiente</span>'}<button class="r-acc" onclick="abrirCierre('${id}')">${h.correccion ? 'Corregir' : 'Atender'}</button>`
+        : `<span class="a-vacio">${h.supervisorNombre ? 'Le corresponde a '+esc(h.supervisorNombre) : 'Pendiente de que un supervisor la atienda'}</span>`;
+    } else if(est==='atendida'){
+      correccion += `<div class="a-quien">Atendió ${esc(h.atendidoPorNombre||'')}</div>`;
+      if(puedeDarCierreHallazgo(h)) correccion += `<div class="a-btns"><button class="r-acc" onclick="abrirRevision('hallazgo','${id}',-1,'cerrar')">Cerrar</button><button class="r-acc r-acc-borrar" onclick="abrirRevision('hallazgo','${id}',-1,'regresar')">Regresar</button></div>`;
+      else if(puedeCerrarHallazgo(h)) correccion += `<button class="r-acc" onclick="abrirCierre('${id}')">Cambiar</button>`;
+      else correccion += `<span class="a-vacio">Espera el cierre de ${esc(h.inspectorNombre||'Calidad')}</span>`;
+    } else {
+      correccion += `<div class="a-quien">Cerró ${esc(h.cerradoPorNombre||'')}${h.comentarioCierre ? ': '+esc(h.comentarioCierre) : ''}</div>`;
+    }
+    const pill = est==='cerrada' ? ['p-green','cerrada'] : est==='atendida' ? ['p-amber','por cerrar'] : h.regresada ? ['p-red','regresada'] : ['p-red','abierta'];
     return `<tr${i%2?' class="f-alt"':''}>
       <td class="fija">${esc(h.fecha||'')}</td>
-      <td><span class="pill ${cerrada?'p-green':'p-red'}">${cerrada?'cerrada':'abierta'}</span></td>
+      <td><span class="pill ${pill[0]}">${pill[1]}</span></td>
       <td class="a-acc"><div class="a-def">${esc(h.defecto||'')}</div>${correccion}</td>` +
       I_COLUMNAS.map(c=>`<td class="${c.num?'num':''}${c.largo?' a-acc':''}">${esc(fmt(c.v(h)))}</td>`).join('') +
-      (sesion.rol==='ADMIN' ? `<td class="td-b">${h.estado==='cerrada' ? btnBorrar('correccion', h._id) : ''}</td>` : '') + '</tr>';      // SPEC-029: al final; solo la corrección
+      (sesion.rol==='ADMIN' ? `<td class="td-b">${h.correccion ? btnBorrar('correccion', h._id) : ''}</td>` : '') + '</tr>';      // SPEC-029: al final; solo la corrección
   }).join('');
   $('lista-acciones').innerHTML = `<div class="gal-tabla-wrap"><table class="gal-tabla r-tabla">
     <thead><tr><th>Fecha</th><th>Estado</th><th>Corrección</th>${I_COLUMNAS.map(c=>`<th class="${c.num?'num':''}">${c.t}</th>`).join('')}${sesion.rol==='ADMIN' ? '<th>Borrar</th>' : ''}</tr></thead>
@@ -2441,7 +2468,7 @@ function pintarAcciones(){
 function exportarAccionesInspeccion(){
   const list = accionesFiltradas(), mes = $('i-mes').value;
   if(!list.length){ toast('No hay acciones que exportar'); return; }
-  const COLS = [{t:'Fecha', v:h=>h.fecha, w:11, fecha:true}, {t:'Estado', v:h=>h.estado==='cerrada'?'Cerrada':'Abierta', w:10},
+  const COLS = [{t:'Fecha', v:h=>h.fecha, w:11, fecha:true}, {t:'Estado', v:h=>({cerrada:'Cerrada', atendida:'Por cerrar'})[estadoHallazgo(h)] || (h.regresada ? 'Regresada' : 'Abierta'), w:12},
                 {t:'Corrección', v:h=>h.correccion, w:50, largo:true}, ...I_COLUMNAS];
   const borde = {style:'thin', color:{rgb:'C9D3E3'}}, bordes = {top:borde, bottom:borde, left:borde, right:borde};
   const sCab = {font:{bold:true, color:{rgb:'FFFFFF'}}, fill:{patternType:'solid', fgColor:{rgb:'003580'}},
@@ -2468,20 +2495,26 @@ function exportarAccionesInspeccion(){
   XLSX.writeFile(wb, mes ? `Acciones_Inspeccion_Calidad_${mes}.xlsx` : `Acciones_Inspeccion_Calidad_historico_${fechaLocal()}.xlsx`);
 }
 
+// SPEC-034: abierta | atendida (por cerrar) | cerrada
+const estadoHallazgo = h => h && h.estado==='cerrada' ? 'cerrada' : h && h.estado==='atendida' ? 'atendida' : 'abierta';
+// SPEC-034: el cierre lo da el administrador o el inspector que lo detectó.
+const puedeDarCierreHallazgo = h => sesion.rol==='ADMIN' ||
+  (sesion.rol==='INSPECTOR' && !!h && String(h.inspectorNomina||'')===String(sesion.nomina));
 // SPEC-033: el administrador atiende todas; el supervisor, las de su nómina.
 const puedeCerrarHallazgo = h => sesion.rol==='ADMIN' ||
   (sesion.rol==='SUPERVISOR' && !!h && String(h.supervisorNomina||'')===String(sesion.nomina));
 function abrirCierre(id){
-  const h = DB.hallazgos.find(x=>x._id===id); if(!h || !puedeCerrarHallazgo(h)) return;
+  const h = DB.hallazgos.find(x=>x._id===id); if(!h || !puedeCerrarHallazgo(h) || estadoHallazgo(h)==='cerrada') return;
   const c = document.createElement('div');
   c.className='modal'; c.id='modal-cierre';
   c.innerHTML = `<div class="modal-box">
-    <div class="modal-t">Cerrar acción correctiva</div>
+    <div class="modal-t">Atender acción correctiva</div>
     <div style="font-size:12.5px;color:var(--text2);margin-bottom:10px">
       ${esc(h.defecto)} en ${esc(h.maquina)}, detectado por ${esc(h.inspectorNombre)}.
     </div>
     <label>Qué se corrigió</label>
-    <textarea id="c-texto" rows="3" placeholder="Describe la corrección aplicada"></textarea>
+    ${h.regresada ? `<div class="a-regreso" style="margin-bottom:8px">Regresada por ${esc(h.regresoPorNombre||'')}: ${esc(h.regresoComentario||'')}</div>` : ''}
+    <textarea id="c-texto" rows="3" placeholder="Describe la corrección aplicada">${esc(h.correccion||'')}</textarea>
     <label>Causa confirmada</label>
     <input id="c-causa" value="${esc(h.causa)}">
     <div style="font-size:11px;color:var(--text2);margin-top:6px">
@@ -2489,23 +2522,27 @@ function abrirCierre(id){
     </div>
     <div class="row" style="margin-top:14px">
       <button class="btn btn-2" style="margin:0" onclick="cerrarModal('modal-cierre')">Cancelar</button>
-      <button class="btn" style="margin:0" onclick="confirmarCierre('${id}')">Cerrar acción</button>
+      <button class="btn" style="margin:0" onclick="confirmarCierre('${id}')">Registrar acción</button>
     </div>
   </div>`;
   document.body.appendChild(c);
 }
 
+// SPEC-034: el supervisor registra su acción; queda por cerrar (ya no la cierra él).
 function confirmarCierre(id){
-  if(!puedeCerrarHallazgo(DB.hallazgos.find(x=>x._id===id))) return;
+  const h = DB.hallazgos.find(x=>x._id===id);
+  if(!puedeCerrarHallazgo(h) || estadoHallazgo(h)==='cerrada') return;
   const txt = $('c-texto').value.trim();
   if(!txt){ toast('Describe qué se corrigió'); return; }
+  const ahora = new Date();
   db.ref('cal/hallazgos/'+id).update({
-    estado:'cerrada', correccion:txt,
+    estado:'atendida', correccion:txt,
     causa: $('c-causa').value.trim(),
     causaDeterminada: true,
-    cerradoPorNomina: sesion.nomina, cerradoPorNombre: sesion.nombre,
-    fechaCierre: fechaLocal(), tsCierre: Date.now()
-  }).then(()=>{ cerrarModal('modal-cierre'); toast('Acción cerrada'); pintarAcciones(); })
+    atendidoPorNomina: sesion.nomina, atendidoPorNombre: sesion.nombre,
+    fechaAtencion: fechaLocal(ahora), tsAtencion: ahora.getTime(),
+    historial: [...(h.historial||[]), {tipo:'atendida', porNomina:sesion.nomina, porNombre:sesion.nombre, en:ahora.toISOString(), texto:txt}]
+  }).then(()=>{ cerrarModal('modal-cierre'); toast('Acción registrada. Queda por cerrar.'); pintarAcciones(); })
     .catch(e=>toast('Error: '+e.message));
 }
 
@@ -3180,7 +3217,7 @@ function pintarRechazos(lista, mes, vista){
   if(enAcciones) lista = lista.filter(r => filtro==='quitadas' ? !!r.accionesQuitado : !r.accionesQuitado).filter(pasaSupervisor);   // SPEC-033
   const fDef = filtro==='quitadas' ? '' : filtro;
   const filas = lista.map(r=>({r, defs: defectosDe(r).map((d,idx)=>({d, idx}))
-      .filter(x=> !fDef || (fDef==='con' ? !!x.d.accion : !x.d.accion))}))
+      .filter(x=> !fDef || (fDef==='sin' ? ['sin','regresada'].includes(estadoAccion(x.d)) : estadoAccion(x.d)===fDef))}))   // SPEC-034
     .filter(x=>x.defs.length || !fDef);
   if(!filas.length){
     if(borraAcc){ mSel.clear(); pintarBarraSel(); }
@@ -3201,8 +3238,9 @@ function pintarRechazos(lista, mes, vista){
     ` · ${nDef} defecto${nDef===1?'':'s'} · ${(+metros.toFixed(1)).toLocaleString('es-MX')} m de rechazo` +
     (mCond>0 ? ` · ${(+mCond.toFixed(1)).toLocaleString('es-MX')} m condicionados` : '');
   if(enAcciones){
-    const recup = lineas.reduce((a,d)=>a+(+d.recuperadoMetros||0), 0), sin = lineas.filter(d=>!d.accion).length;
-    cuenta += ` · ${(+recup.toFixed(1)).toLocaleString('es-MX')} m recuperados · ${sin} sin acción`;
+    const recup = lineas.reduce((a,d)=>a+(+d.recuperadoMetros||0), 0);
+    const cuantas = e => lineas.filter(d=>e.includes(estadoAccion(d))).length;            // SPEC-034
+    cuenta += ` · ${(+recup.toFixed(1)).toLocaleString('es-MX')} m recuperados · ${cuantas(['sin','regresada'])} sin acción · ${cuantas(['porcerrar'])} por cerrar · ${cuantas(['cerrada'])} cerradas`;
   }
   $(V.cuenta).textContent = cuenta;
   let cuerpo = '';
@@ -3219,14 +3257,24 @@ function pintarRechazos(lista, mes, vista){
             `<td${rs} class="r-acc-td"><button class="r-acc r-acc-borrar" onclick="pedirBorrarRechazo('${esc(r._id)}')">Borrar</button></td>`
           : '';
         // SPEC-023: Recuperado y Acción, por defecto, después de Folio.
-        const btn = t => enAcciones && puedeRegistrarAccion(r) && idx>=0
+        // SPEC-034: sin acción → el supervisor registra → por cerrar → Calidad cierra o regresa.
+        const ea = estadoAccion(d);
+        const btn = t => enAcciones && puedeRegistrarAccion(r) && idx>=0 && ea!=='cerrada'
           ? `<button class="r-acc" onclick="registrarAccionMerma('${esc(r._id)}',${idx})">${t}</button>` : '';
         const tieneAlgo = d.accion || d.recuperadoMetros!=null;
+        let revision = '';
+        if(enAcciones && idx>=0){
+          if(ea==='regresada') revision = `<div class="a-regreso">Regresada por ${esc(d.accionRegresoPorNombre||'')}: ${esc(d.accionRegresoComentario||'')}</div>`;
+          else if(ea==='porcerrar') revision = `<div><span class="pill p-amber">por cerrar</span></div>` + (puedeDarCierreMerma(r)
+            ? `<div class="a-btns"><button class="r-acc" onclick="abrirRevision('merma','${esc(r._id)}',${idx},'cerrar')">Cerrar</button><button class="r-acc r-acc-borrar" onclick="abrirRevision('merma','${esc(r._id)}',${idx},'regresar')">Regresar</button></div>`
+            : `<div class="a-quien">Espera el cierre de ${esc(r.inspectorNombre||'Calidad')}</div>`);
+          else if(ea==='cerrada') revision = `<div><span class="pill p-green">cerrada</span></div><div class="a-quien">Cerró ${esc(d.accionCerradaPorNombre||'')}${d.accionComentarioCierre ? ': '+esc(d.accionComentarioCierre) : ''}</div>`;
+        }
         const celdasAcc = c.t==='Folio' && enAcciones
           ? `<td class="a-rec">${d.defecto ? `<div class="a-def">${esc(d.defecto)}</div>` : ''}` +   // en el teléfono, Defecto queda lejos
             `${esc(textoRecuperado(d))||'<span class="a-vacio">—</span>'}${btn(tieneAlgo?'Cambiar':'Registrar')}</td>` +
             // Un solo botón, en Recuperado: abre la captura de lo recuperado y la acción.
-            `<td class="a-acc">${d.accion ? esc(d.accion) : '<span class="a-vacio">Sin acción</span>'}</td>`
+            `<td class="a-acc">${d.accion ? esc(d.accion) : '<span class="a-vacio">Sin acción</span>'}${revision}</td>`
           : '';
         if(c.t==='Folio' && j>0) return celdasAcc;
         return `<td${rs} class="${cls}">${esc(fmt(c.v(r,d)))}</td>${acciones}${celdasAcc}`;
@@ -4551,6 +4599,13 @@ async function borrarEtiqueta(k){
    La tabla de rechazos de Merma, en la pestaña Acciones, con Recuperado y
    Acción por defecto. Lo registran SUPERVISOR y ADMIN. */
 const CAMPOS_ACCION = ['recuperadoEtiquetas','recuperadoMetros','accion','accionPorNomina','accionPorNombre','accionEn'];
+// SPEC-034: estado de la acción de un defecto: sin | porcerrar | regresada | cerrada.
+// Una acción de antes de la v1.33.0 (sin accionEstado) se lee como por cerrar.
+const estadoAccion = d => !d || !(d.accion || d.recuperadoMetros!=null) ? 'sin'
+  : d.accionEstado==='cerrada' ? 'cerrada' : d.accionEstado==='regresada' ? 'regresada' : 'porcerrar';
+// SPEC-034: el cierre lo da el administrador o el inspector del folio.
+const puedeDarCierreMerma = r => sesion.rol==='ADMIN' ||
+  (sesion.rol==='INSPECTOR' && !!r && String(r.inspectorNomina||'')===String(sesion.nomina));
 // SPEC-033: el administrador en todos los folios; el supervisor, en los de su nómina.
 const puedeRegistrarAccion = r => sesion.rol==='ADMIN' ||
   (sesion.rol==='SUPERVISOR' && !!r && String(r.supervisorNomina||'')===String(sesion.nomina));
@@ -4562,7 +4617,11 @@ const R_COL_ACCIONES = [
   {t:'Merma neta (m)',        v:(r,d)=>d.metros!=null ? +((+d.metros||0)-(+d.recuperadoMetros||0)).toFixed(2) : null, w:12, num:true},
   {t:'Acción',                v:(r,d)=>d.accion,              w:50},
   {t:'Registró',             v:(r,d)=>d.accionPorNombre ? `${d.accionPorNombre} (${d.accionPorNomina})` : '', w:32},
-  {t:'Fecha de registro',    v:(r,d)=>d.accionEn ? String(d.accionEn).slice(0,10) : '', w:12}
+  {t:'Fecha de registro',    v:(r,d)=>d.accionEn ? String(d.accionEn).slice(0,10) : '', w:12},
+  {t:'Estado de la acción',  v:(r,d)=>({sin:'Sin acción', porcerrar:'Por cerrar', regresada:'Regresada', cerrada:'Cerrada'})[estadoAccion(d)], w:13},   // SPEC-034
+  {t:'Cerró',                v:(r,d)=>d.accionCerradaPorNombre ? `${d.accionCerradaPorNombre} (${d.accionCerradaPorNomina})` : '', w:32},
+  {t:'Fecha de cierre',      v:(r,d)=>d.accionCerradaEn ? String(d.accionCerradaEn).slice(0,10) : '', w:12},
+  {t:'Comentario',           v:(r,d)=>estadoAccion(d)==='regresada' ? d.accionRegresoComentario : d.accionComentarioCierre, w:36}
 ];
 
 function textoRecuperado(d){
@@ -4580,7 +4639,7 @@ function prepararAcciones(){
 
 function registrarAccionMerma(id, idx){
   const r = rTablaPorId[id]; if(!r || !puedeRegistrarAccion(r)) return;
-  const d = defectosDe(r)[idx]; if(!d) return;
+  const d = defectosDe(r)[idx]; if(!d || estadoAccion(d)==='cerrada') return;
   const n = v => Number(v||0).toLocaleString('es-MX', {maximumFractionDigits:2});
   const conEtq = d.etiquetas>0;
   cerrarModal('modal-accion');
@@ -4590,6 +4649,7 @@ function registrarAccionMerma(id, idx){
     <div style="font-size:12.5px;color:var(--text2);margin-bottom:10px">
       ${esc(r.fecha)} · ${esc(r.maquinaGenera||r.maquina)}${r.etiqueta ? ' · etiqueta '+esc(r.etiqueta) : ''}<br>
       Rechazado: <b>${conEtq ? n(d.etiquetas)+' etiquetas · ' : ''}${n(d.metros)} m</b></div>
+    ${estadoAccion(d)==='regresada' ? `<div class="a-regreso">Regresada por ${esc(d.accionRegresoPorNombre||'')}: ${esc(d.accionRegresoComentario||'')}</div>` : ''}
     <label>${conEtq ? 'Recuperado (número de etiquetas)' : 'Recuperado (metros lineales)'}</label>
     <input id="ac-rec" inputmode="${conEtq?'numeric':'decimal'}" autocomplete="off"
       value="${conEtq ? (d.recuperadoEtiquetas ?? '') : (d.recuperadoMetros ?? '')}" oninput="calcularRecuperado('${esc(id)}',${idx})">
@@ -4629,7 +4689,7 @@ function calcularRecuperado(id, idx){
 
 async function guardarAccionMerma(id, idx){
   const r = rTablaPorId[id]; if(!r || !puedeRegistrarAccion(r)) return;
-  const defs = defectosDe(r).map(x=>({...x})), d = defs[idx]; if(!d) return;
+  const defs = defectosDe(r).map(x=>({...x})), d = defs[idx]; if(!d || estadoAccion(d)==='cerrada') return;
   const rec = recuperadoDe(d, $('ac-rec').value), accion = $('ac-accion').value.trim();
   if(rec.error) return void($('ac-err').textContent = rec.error);
   if(rec.vacio && !accion) return void($('ac-err').textContent = 'Escribe lo recuperado, la acción o ambos.');
@@ -4637,6 +4697,10 @@ async function guardarAccionMerma(id, idx){
   if(!rec.vacio){ if(rec.etiquetas!=null) d.recuperadoEtiquetas = rec.etiquetas; d.recuperadoMetros = rec.metros; }
   if(accion) d.accion = accion; else delete d.accion;
   d.accionPorNomina = sesion.nomina; d.accionPorNombre = sesion.nombre; d.accionEn = new Date().toISOString();
+  // SPEC-034: queda por cerrar; Calidad le da el cierre.
+  d.accionEstado = 'porcerrar';
+  d.historialAccion = [...(d.historialAccion||[]), {tipo:'registrada', porNomina:sesion.nomina, porNombre:sesion.nombre, en:d.accionEn,
+    texto:[textoRecuperado(d) ? 'Recuperado: '+textoRecuperado(d) : '', d.accion||''].filter(Boolean).join(' · ')}];
   $('ac-ok').disabled = true;
   try{
     // Se reescribe la lista de defectos del rechazo; los de la v1.5.0 (defecto
@@ -4644,6 +4708,75 @@ async function guardarAccionMerma(id, idx){
     await db.ref('cal/merma2/'+id+'/defectos').set(defs);
     cerrarModal('modal-accion'); toast('Guardado');
   }catch(e){ $('ac-ok').disabled = false; $('ac-err').textContent = 'No se pudo guardar: '+e.message; }
+}
+
+/* ═══════════════ CERRAR O REGRESAR UNA ACCIÓN (SPEC-034) ═══════════════
+   Para las dos tablas de Acciones. tipo: 'hallazgo' (idx -1) o 'merma' (folio
+   y defecto). que: 'cerrar' (comentario opcional) o 'regresar' (obligatorio). */
+let revPendiente = null;
+function abrirRevision(tipo, id, idx, que){
+  let titulo, resumen;
+  if(tipo==='hallazgo'){
+    const h = DB.hallazgos.find(x=>x._id===id);
+    if(!h || estadoHallazgo(h)!=='atendida' || !puedeDarCierreHallazgo(h)) return;
+    titulo = `${h.defecto||''} · ${h.maquina||''}`;
+    resumen = `<b>Qué se corrigió</b> (${esc(h.atendidoPorNombre||'')}): ${esc(h.correccion||'')}<br><b>Causa:</b> ${esc(h.causa||'')}`;
+  } else {
+    const r = rTablaPorId[id], d = r && defectosDe(r)[idx];
+    if(!d || estadoAccion(d)!=='porcerrar' || !puedeDarCierreMerma(r)) return;
+    titulo = `Folio ${r.folio||''} · ${d.defecto||''}`;
+    resumen = `${textoRecuperado(d) ? '<b>Recuperado:</b> '+esc(textoRecuperado(d))+'<br>' : ''}<b>Acción</b> (${esc(d.accionPorNombre||'')}): ${esc(d.accion||'—')}`;
+  }
+  revPendiente = {tipo, id, idx, que};
+  cerrarModal('modal-revision');
+  const c = document.createElement('div'); c.className='modal'; c.id='modal-revision';
+  c.innerHTML = `<div class="modal-box">
+    <div class="modal-t">${que==='cerrar' ? 'Cerrar' : 'Regresar'} · ${esc(titulo)}</div>
+    <div style="font-size:12.5px;line-height:1.55;margin-bottom:10px">${resumen}</div>
+    <label>${que==='cerrar' ? 'Comentario (opcional)' : 'Qué falta o qué debe corregir'}</label>
+    <textarea id="rv-texto" rows="3" maxlength="600"></textarea>
+    <div id="rv-err" style="color:var(--red);font-size:12.5px;margin-top:8px"></div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn btn-2" style="margin:0" onclick="cerrarModal('modal-revision')">Cancelar</button>
+      <button class="btn" style="margin:0${que==='regresar' ? ';background:var(--red)' : ''}" id="rv-ok" onclick="confirmarRevision()">${que==='cerrar' ? 'Cerrar acción' : 'Regresar al supervisor'}</button>
+    </div></div>`;
+  document.body.appendChild(c);
+  $('rv-texto').focus();
+}
+async function confirmarRevision(){
+  const p = revPendiente; if(!p) return;
+  const txt = $('rv-texto').value.trim();
+  if(p.que==='regresar' && txt.length < 3) return void($('rv-err').textContent = 'Escribe qué falta o qué debe corregir.');
+  const ahora = new Date(), en = ahora.toISOString();
+  const ev = {tipo: p.que==='cerrar' ? 'cerrada' : 'regresada', porNomina: sesion.nomina, porNombre: sesion.nombre, en, texto: txt};
+  $('rv-ok').disabled = true;
+  try{
+    if(p.tipo==='hallazgo'){
+      const h = DB.hallazgos.find(x=>x._id===p.id);
+      if(!h || estadoHallazgo(h)!=='atendida' || !puedeDarCierreHallazgo(h)) throw new Error('ya no está por cerrar');
+      const u = p.que==='cerrar'
+        ? {estado:'cerrada', cerradoPorNomina:sesion.nomina, cerradoPorNombre:sesion.nombre, fechaCierre:fechaLocal(ahora),
+           tsCierre:ahora.getTime(), comentarioCierre: txt || null, regresada:null}
+        : {estado:'abierta', regresada:true, regresoComentario:txt, regresoPorNomina:sesion.nomina, regresoPorNombre:sesion.nombre, regresoEn:en};
+      u.historial = [...(h.historial||[]), ev];
+      await db.ref('cal/hallazgos/'+p.id).update(u);
+    } else {
+      const r = rTablaPorId[p.id]; const defs = defectosDe(r||{}).map(x=>({...x})), d = defs[p.idx];
+      if(!d || estadoAccion(d)!=='porcerrar' || !puedeDarCierreMerma(r)) throw new Error('ya no está por cerrar');
+      if(p.que==='cerrar'){
+        Object.assign(d, {accionEstado:'cerrada', accionCerradaPorNomina:sesion.nomina, accionCerradaPorNombre:sesion.nombre, accionCerradaEn:en});
+        if(txt) d.accionComentarioCierre = txt; else delete d.accionComentarioCierre;
+      } else {
+        Object.assign(d, {accionEstado:'regresada', accionRegresoComentario:txt, accionRegresoPorNomina:sesion.nomina,
+                          accionRegresoPorNombre:sesion.nombre, accionRegresoEn:en});
+      }
+      d.historialAccion = [...(d.historialAccion||[]), ev];
+      await db.ref('cal/merma2/'+p.id+'/defectos').set(defs);
+    }
+    cerrarModal('modal-revision'); revPendiente = null;
+    toast(p.que==='cerrar' ? 'Acción cerrada' : 'Regresada al supervisor');
+    if(p.tipo==='hallazgo') pintarAcciones();
+  }catch(e){ $('rv-ok').disabled = false; $('rv-err').textContent = 'No se pudo: '+e.message; }
 }
 
 /* ═══════════════ GALERÍA DE ETIQUETAS (SPEC-015) ═══════════════

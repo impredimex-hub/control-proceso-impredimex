@@ -8,7 +8,7 @@ implementar el código.
 
 **Versión objetivo:** 1.0 — reconstrucción desde cero
 **Fecha:** 9 de septiembre de 2026
-**Versión vigente:** 1.32.0 — estados revisados contra el código el 26 de
+**Versión vigente:** 1.33.0 — estados revisados contra el código el 26 de
 noviembre de 2026
 **Metodología:** Spec-Driven Development (SDD)
 
@@ -65,6 +65,7 @@ se puede ir del documento al código y de regreso.
 | 031 | Ayudas emergentes (tooltips) | Implementado — por ahora solo en «Kit completo» |
 | 032 | Condición del defecto y número de master | Implementado |
 | 033 | Supervisor de producción | Implementado |
+| 034 | Cierre por administrador o inspector que detectó | Implementado |
 
 ---
 
@@ -153,8 +154,9 @@ inspección va por máquina.
 
 ### Reglas de negocio
 - **Inspeccionan todos los inspectores de calidad**, cada uno con su cuenta.
-- **Quien detecta no cierra.** El inspector levanta el hallazgo; el supervisor lo
-  atiende. Que la misma persona haga ambas cosas anula el control.
+- **Quien atiende no cierra.** El inspector levanta el hallazgo, el supervisor lo
+  atiende y el inspector que lo detectó (o el administrador) le da el cierre
+  (SPEC-034).
 
 ### Cómo está hoy
 Las pestañas se muestran según el papel:
@@ -175,7 +177,7 @@ Las pestañas se muestran según el papel:
 | Galería (consulta) | ✓ | ✓ | ✓ |
 | Galería (cargar, alta, edición y borrado de etiquetas; catálogo de defectos) | | | ✓ |
 
-El botón «Atender y cerrar» aparece al `ADMIN` en todas y al `SUPERVISOR` solo en las que le corresponden (SPEC-033).
+«Atender» aparece al `ADMIN` en todas y al `SUPERVISOR` solo en las que le corresponden (SPEC-033). «Cerrar» y «Regresar» aparecen al `ADMIN` y al inspector que detectó (SPEC-034).
 
 ### Lo que falta
 - **Un administrador puede cerrar un hallazgo que él mismo levantó**, porque
@@ -1952,6 +1954,65 @@ En **Datos de la inspección** (arranque y seguimiento), después del operador:
   volver a una corrida se propone el último supervisor que registró.
 - La tabla de Acciones de la inspección y su Excel tienen la columna
   **Supervisor**.
+
+---
+
+# SPEC-034 — Cierre de acciones por el administrador o el inspector que detectó
+
+**Estado:** implementado (v1.33.0).
+
+### Por qué
+El supervisor de producción atiende (SPEC-033), pero **no se da cierre a sí
+mismo**: Calidad revisa que la acción sea suficiente. Así se cumple «quien
+atiende no cierra».
+
+### Flujo (las dos tablas de Acciones)
+1. **Abierta**: el hallazgo o el defecto del folio espera la acción.
+2. El **supervisor** al que le corresponde (o el administrador) **registra su
+   acción**. Queda **Por cerrar**. Mientras no se cierre la puede cambiar.
+3. Quien da el cierre la revisa y elige:
+   - **Cerrar**: comentario opcional. Queda **Cerrada** con quién y cuándo.
+   - **Regresar**: comentario **obligatorio**. Vuelve al supervisor, marcada
+     «regresada» con el comentario a la vista; al registrarla de nuevo queda
+     otra vez Por cerrar.
+4. Cada paso queda en un historial del registro (`historial` en el hallazgo,
+   `historialAccion` en el defecto): quién, cuándo, qué y el texto.
+
+### Quién da el cierre
+- El **administrador**, en todas.
+- El **inspector que detectó**: en Acciones de la inspección, el auditor del
+  hallazgo (`inspectorNomina`); en Acciones de merma, el inspector del folio
+  (`inspectorNomina`).
+- Nadie más ve los botones; las funciones que guardan también lo revisan.
+
+### Acciones de la inspección
+- «Atender y cerrar» pasa a ser **Atender** (qué se corrigió y causa
+  confirmada). Estado `atendida` (en pantalla, «por cerrar»), con
+  `atendidoPorNomina`, `atendidoPorNombre`, `fechaAtencion`, `tsAtencion`.
+- Cerrar: `estado: 'cerrada'`, `cerradoPor…`, `fechaCierre`, `tsCierre` y, si
+  se escribió, `comentarioCierre`.
+- Regresar: `estado: 'abierta'`, `regresada: true`, `regresoComentario`,
+  `regresoPorNombre`, `regresoEn`.
+- Filtro de estado: **Abiertas** (incluye regresadas), **Por cerrar**,
+  **Cerradas** y **Todas**. Para el perfil Inspector, por omisión, Por cerrar.
+- Columnas nuevas: **Atendió** y **Fecha de atención**; la columna Estado del
+  Excel dice Abierta, Regresada, Por cerrar o Cerrada.
+- Los hallazgos cerrados antes de la v1.33.0 se quedan cerrados.
+
+### Acciones de merma
+- Registrar lo recuperado y la acción deja el defecto **Por cerrar**
+  (`accionEstado: 'porcerrar'`).
+- Cerrar: `accionEstado: 'cerrada'`, `accionCerradaPorNomina`,
+  `accionCerradaPorNombre`, `accionCerradaEn`, `accionComentarioCierre`.
+- Regresar: `accionEstado: 'regresada'`, `accionRegresoComentario`,
+  `accionRegresoPorNombre`, `accionRegresoEn`.
+- Una acción registrada antes de la v1.33.0 (sin `accionEstado`) se lee como
+  Por cerrar.
+- Filtro: **Todas**, **Sin acción** (incluye regresadas), **Por cerrar**,
+  **Cerradas** y **Quitadas** (SPEC-029). El conteo dice cuántas sin acción,
+  por cerrar y cerradas.
+- El Excel de Acciones de merma agrega **Estado de la acción**, **Cerró**,
+  **Fecha de cierre** y **Comentario**.
 
 ---
 

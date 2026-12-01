@@ -11,6 +11,18 @@ historial del repositorio y de `SPECS.md`.
 
 ---
 
+## [1.35.2] — 2026-12-01
+
+### Cambiado
+
+- **Acciones de la inspección**: el administrador ya puede borrar un hallazgo
+  **sin corrección** con su «B» (SPEC-029). Se guarda una copia con el motivo;
+  la inspección que lo originó se queda en el Historial. En los que tienen
+  corrección, la «B» sigue borrando solo la corrección.
+- Caché del service worker a `calidad-v1.35.2`.
+
+---
+
 ## [1.35.1] — 2026-12-01
 
 ### Corregido

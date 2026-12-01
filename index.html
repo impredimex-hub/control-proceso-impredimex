@@ -2547,7 +2547,7 @@ function pintarAcciones(){
       <td><span class="pill ${pill[0]}">${pill[1]}</span></td>
       <td class="a-acc"><div class="a-def">${esc(h.defecto||'')}</div>${correccion}</td>` +
       I_COLUMNAS.map(c=>`<td class="${c.num?'num':''}${c.largo?' a-acc':''}">${esc(fmt(c.v(h)))}</td>`).join('') +
-      (sesion.rol==='ADMIN' ? `<td class="td-b">${h.correccion ? btnBorrar('correccion', h._id) : ''}</td>` : '') + '</tr>';      // SPEC-029: al final; solo la corrección
+      (sesion.rol==='ADMIN' ? `<td class="td-b">${btnBorrar(h.correccion ? 'correccion' : 'hallazgo', h._id)}</td>` : '') + '</tr>';      // SPEC-029: con corrección, solo la corrección; sin ella, el hallazgo
   }).join('');
   $('lista-acciones').innerHTML = `<div class="gal-tabla-wrap"><table class="gal-tabla r-tabla">
     <thead><tr><th>Fecha</th><th>Estado</th><th>Corrección</th>${I_COLUMNAS.map(c=>`<th class="${c.num?'num':''}">${c.t}</th>`).join('')}${sesion.rol==='ADMIN' ? '<th>Borrar</th>' : ''}</tr></thead>

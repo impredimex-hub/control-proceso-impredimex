@@ -8,7 +8,7 @@ implementar el código.
 
 **Versión objetivo:** 1.0 — reconstrucción desde cero
 **Fecha:** 9 de septiembre de 2026
-**Versión vigente:** 1.35.1 — estados revisados contra el código el 26 de
+**Versión vigente:** 1.35.2 — estados revisados contra el código el 26 de
 noviembre de 2026
 **Metodología:** Spec-Driven Development (SDD)
 
@@ -1772,9 +1772,11 @@ Un botón discreto, **un círculo rojo con una «B» blanca**, que solo ve el
 **administrador**. En las tablas va en la **última columna**:
 - **Corridas activas** (Inspección): borra la corrida. Tocar el botón no abre la
   corrida.
-- **Acciones de la inspección** (Acciones): borra la **corrección** de un
-  hallazgo cerrado; el hallazgo vuelve a quedar **abierto**. Solo aparece en
-  los cerrados.
+- **Acciones de la inspección** (Acciones): en un hallazgo **con corrección**
+  borra solo la **corrección** y el hallazgo vuelve a quedar **abierto** (así no
+  se pierde por error un hallazgo atendido). Desde la v1.35.2, en un hallazgo
+  **sin corrección** borra el **hallazgo completo**; la inspección «no pasa» que
+  lo originó se queda en el Historial, sin la liga.
 - **Acciones de merma** (Acciones), desde la v1.25.0: **quita el folio de la
   lista de Acciones**. Las filas de esa lista son los mismos rechazos de la
   pestaña Merma, y lo que se necesita es sacar de la lista los que no llevan

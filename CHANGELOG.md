@@ -11,6 +11,28 @@ historial del repositorio y de `SPECS.md`.
 
 ---
 
+## [1.30.0] — 2026-12-01
+
+### Agregado
+
+- **Condición del defecto** en Merma → Registro de rechazo (SPEC-032): lista
+  **Rechazo / Condicionado** junto a «# defecto». Con Condicionado, las tres
+  cantidades dicen «condicionada» y el bloque se resalta en ámbar.
+- **# de master** junto a «número de bobinas», opcional.
+- Lo condicionado se guarda y se ve, pero **no suma** al foco ni a los metros
+  de merma; la tabla muestra aparte los metros condicionados.
+- Columnas **Condición** y **# de master** en la tabla de rechazos, su
+  exportación, la plantilla y la carga de Excel. «Etiquetas rechazadas» pasa a
+  llamarse «Etiquetas».
+
+### Cambiado
+
+- `metrosTotal` y `bobinasTotal` de un folio suman solo el rechazo; lo
+  condicionado va en `metrosCondicionados`.
+- Caché del service worker a `calidad-v1.30.0`.
+
+---
+
 ## [1.29.0] — 2026-11-30
 
 ### Agregado

@@ -321,7 +321,20 @@ textarea.derivado[readonly]{background:var(--bg);color:var(--navy-dark);font-wei
 .r-def-num{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--navy)}
 .r-def-m.derivado-m{background:var(--bg);color:var(--navy-dark);font-weight:600}
 .r-def-sel.invalido,.r-def-num-in.invalido{border-color:var(--red)}
-.r-def-fila > div:last-child{flex:0 0 28%}
+.r-def-fila > div:not(:first-child){flex:0 0 22%}
+.r-def-mas{flex:0 0 22%}
+/* En el teléfono, Condición y # de master van en su propio renglón para que se lean completos. */
+@media (max-width:600px){
+  .r-def-fila{flex-wrap:wrap}
+  .r-def-fila > div:first-child{flex:1 1 60%}
+  .r-def-fila > div:nth-child(2){flex:1 1 30%}
+  .r-def-fila > div:last-child{flex:1 1 100%}
+  .r-def .row.r-tres{flex-wrap:wrap}
+  .r-def .row.r-tres > div:not(.r-def-mas){flex:1 1 40%}
+  .r-def-mas{flex:1 1 100%}
+}
+.r-def.r-def-condicionado{border-color:var(--amber);background:var(--amber-bg)}
+.r-def.r-def-condicionado .r-def-num::after{content:' · condicionado';color:var(--amber)}
 .d-tabla td{font-weight:600}
 /* En el teléfono «Orden de producción» ocupa dos renglones: las casillas se
    alinean por abajo para quedar parejas. */
@@ -2823,8 +2836,9 @@ async function guardarRechazo(){
       ordenProduccion, etiqueta: etq.clave,
       etiquetaNombre: $('r-etq-nombre').value.trim(), etiquetaCliente: $('r-etq-cliente').value.trim(),
       maquina, maquinaGenera, ...per, defectos,
-      metrosTotal:  +defectos.reduce((a,d)=>a+d.metros, 0).toFixed(3),
-      bobinasTotal: defectos.reduce((a,d)=>a+(d.bobinas||0), 0),
+      metrosTotal:  +soloRechazo(defectos).reduce((a,d)=>a+d.metros, 0).toFixed(3),       // SPEC-032: solo el rechazo
+      bobinasTotal: soloRechazo(defectos).reduce((a,d)=>a+(d.bobinas||0), 0),
+      ...metrosCond(defectos),
       etiquetasTotal: defectos.reduce((a,d)=>a+(d.etiquetas||0), 0),
       fecha: fechaLocal(ahora), turno: turnoDe(ahora), ts: ahora.getTime(),
       capturoNomina: sesion.nomina, capturoNombre: sesion.nombre, origen: 'formulario'
@@ -2871,18 +2885,39 @@ function agregarDefectoRechazo(){
           autocapitalize="characters" onchange="normalizarDefecto(this)"></div>
       <div><label># defecto</label>
         <input class="r-def-num-in" inputmode="numeric" autocomplete="off" oninput="defectoPorNumero(this)"></div>
+      <!-- SPEC-032: rechazo o condicionado -->
+      <div><label>Condición</label>
+        <select class="r-def-cond" onchange="aplicarCondicion(this.closest('.r-def'))">
+          <option value="rechazo">Rechazo</option><option value="condicionado">Condicionado</option></select></div>
     </div>
-    <div class="row">
-      <div><label>Cantidad rechazada (número de etiquetas)</label>
+    <div class="row r-tres">
+      <div><label>Cantidad <span class="r-cond-t">rechazada</span> (número de etiquetas)</label>
         <input class="r-def-e" inputmode="numeric" autocomplete="off" oninput="recalcularLinea(this.closest('.r-def'))"></div>
-      <div><label>Cantidad rechazada (número de bobinas)</label>
+      <div><label>Cantidad <span class="r-cond-t">rechazada</span> (número de bobinas)</label>
         <input class="r-def-b" inputmode="numeric" autocomplete="off" oninput="totalRechazo()"></div>
+      <div class="r-def-mas"><label># de master</label>
+        <input class="r-def-master" inputmode="numeric" autocomplete="off"></div>
     </div>
-    <label>Cantidad rechazada (metros lineales)</label>
+    <label>Cantidad <span class="r-cond-t">rechazada</span> (metros lineales)</label>
     <input class="r-def-m" inputmode="decimal" autocomplete="off" readonly oninput="totalRechazo()">
     <div class="r-def-nota"></div>`;
   $('r-defectos').appendChild(div);
   numerarDefectos(); recalcularLinea(div);
+}
+
+/* ── SPEC-032: condición del defecto ── */
+const esCondicionado = d => !!d && d.condicion==='condicionado';
+// En el folio: metros condicionados aparte; en edición, null borra el dato si ya no hay.
+const metrosCond = defs => { const m = +defs.filter(esCondicionado).reduce((a,d)=>a+(+d.metros||0),0).toFixed(3);
+  return {metrosCondicionados: m>0 ? m : null}; };
+const condTexto = d => esCondicionado(d) ? 'Condicionado' : 'Rechazo';
+// Solo el rechazo es merma: lo condicionado no suma al foco ni a los totales.
+const soloRechazo = defs => defs.filter(d=>!esCondicionado(d));
+function aplicarCondicion(div){
+  const cond = div.querySelector('.r-def-cond').value==='condicionado';
+  div.querySelectorAll('.r-cond-t').forEach(x=>{ x.textContent = cond ? 'condicionada' : 'rechazada'; });
+  div.classList.toggle('r-def-condicionado', cond);
+  totalRechazo();
 }
 
 /* ── SPEC-020: metros lineales = (etiquetas × (Med_des / 100)) / Repeticiones ──
@@ -2938,12 +2973,17 @@ function numerarDefectos(){
 function totalRechazo(){
   const ls = [...document.querySelectorAll('#r-defectos .r-def')], caja = $('r-total');
   if(ls.length < 2){ caja.classList.add('hide'); return; }
-  let m = 0, b = 0, e = 0;
+  // SPEC-032: rechazo y condicionado por separado.
+  const t = {rechazo:{m:0,b:0,e:0}, condicionado:{m:0,b:0,e:0}};
   ls.forEach(d=>{ const x = numDe(d.querySelector('.r-def-m').value), y = numDe(d.querySelector('.r-def-b').value),
                         z = numDe(d.querySelector('.r-def-e').value);
-    if(x>0) m += x; if(y>0) b += y; if(z>0) e += z; });
+    const k = t[d.querySelector('.r-def-cond').value==='condicionado' ? 'condicionado' : 'rechazo'];
+    if(x>0) k.m += x; if(y>0) k.b += y; if(z>0) k.e += z; });
+  const linea = (nom, k) => `${nom}: <b>${k.e.toLocaleString('es-MX')} etiquetas</b> · <b>${(+k.m.toFixed(2)).toLocaleString('es-MX')} m</b> · <b>${k.b.toLocaleString('es-MX')} bobina${k.b===1?'':'s'}</b>`;
+  const hayC = ls.some(d=>d.querySelector('.r-def-cond').value==='condicionado');
+  const hayR = ls.some(d=>d.querySelector('.r-def-cond').value!=='condicionado');
   caja.classList.remove('hide');
-  caja.innerHTML = `Total del folio: <b>${e.toLocaleString('es-MX')} etiquetas</b> · <b>${(+m.toFixed(2)).toLocaleString('es-MX')} m</b> · <b>${b.toLocaleString('es-MX')} bobina${b===1?'':'s'}</b> en ${ls.length} defectos`;
+  caja.innerHTML = `Total del folio en ${ls.length} defectos<br>` + [hayR ? linea('Rechazo', t.rechazo) : '', hayC ? linea('Condicionado', t.condicionado) : ''].filter(Boolean).join('<br>');
 }
 // enEdicion: al editar un rechazo anterior, bobinas o etiquetas pueden venir vacías.
 function leerDefectosRechazo(enEdicion){
@@ -2964,12 +3004,18 @@ function leerDefectosRechazo(enEdicion){
     }
     const metros = numDe(ls[i].querySelector('.r-def-m').value), bobinas = numDe(ls[i].querySelector('.r-def-b').value);
     const etiquetas = numDe(ls[i].querySelector('.r-def-e').value);
+    // SPEC-032: condición y número de master
+    const condicion = ls[i].querySelector('.r-def-cond').value==='condicionado' ? 'condicionado' : 'rechazo';
+    const palabra = condicion==='condicionado' ? 'condicionadas' : 'rechazadas';
+    const masTxt = ls[i].querySelector('.r-def-master').value.trim(), master = masTxt ? numDe(masTxt) : null;
     if(!d) return {error: n + 'elige el defecto.'};
-    // SPEC-017: un defecto una sola vez por folio.
-    if(vistos.has(d)) return {error: `${d} está dos veces. Suma sus metros y bobinas en una sola línea.`};
-    vistos.add(d);
-    // SPEC-020: la cantidad rechazada se captura en etiquetas.
-    if(etiquetas===null && !enEdicion) return {error: n + 'escribe el número de etiquetas rechazadas.'};
+    // SPEC-017: un defecto una sola vez por folio (SPEC-032: por condición).
+    if(vistos.has(d+'|'+condicion)) return {error: `${d} (${condicion}) está dos veces. Suma sus metros y bobinas en una sola línea.`};
+    vistos.add(d+'|'+condicion);
+    if(master!==null && (Number.isNaN(master) || master<=0 || !Number.isInteger(master)))
+      return {error: n + 'el # de master debe ser un entero mayor que cero.'};
+    // SPEC-020: la cantidad se captura en etiquetas.
+    if(etiquetas===null && !enEdicion) return {error: n + `escribe el número de etiquetas ${palabra}.`};
     if(etiquetas!==null && (Number.isNaN(etiquetas) || etiquetas<=0 || !Number.isInteger(etiquetas)))
       return {error: n + 'el número de etiquetas debe ser un entero mayor que cero.'};
     if(metros===null || Number.isNaN(metros) || metros<=0)
@@ -2977,8 +3023,9 @@ function leerDefectosRechazo(enEdicion){
                                                                    : 'los metros lineales deben ser un número mayor que cero.')};
     if(!(bobinas===null && enEdicion) && (bobinas===null || Number.isNaN(bobinas) || bobinas<0 || !Number.isInteger(bobinas)))
       return {error: n + 'el número de bobinas debe ser un entero, cero o más.'};
-    const linea = {defecto:d};
+    const linea = {defecto:d, condicion};
     if(numeroDeDefecto(d)) linea.numero = numeroDeDefecto(d);      // copia del número al capturar
+    if(master!==null) linea.master = master;
     if(etiquetas!==null) linea.etiquetas = etiquetas;
     linea.metros = metros;
     if(bobinas!==null) linea.bobinas = bobinas;
@@ -3008,9 +3055,11 @@ const R_COLUMNAS = [
   {t:'Máquina que genera', v:r=>r.maquinaGenera,    w:12, folio:true},    // SPEC-021
   {t:'# defecto',          v:(r,d)=>d.numero || numeroDeDefecto(d.defecto), w:9, num:true},   // SPEC-021
   {t:'Defecto',            v:(r,d)=>d.defecto,      w:20},
-  {t:'Etiquetas rechazadas', v:(r,d)=>d.etiquetas,  w:12, num:true},    // SPEC-020
+  {t:'Condición',          v:(r,d)=>condTexto(d),   w:13},              // SPEC-032
+  {t:'Etiquetas',          v:(r,d)=>d.etiquetas,    w:12, num:true},    // SPEC-020
   {t:'Metros lineales',    v:(r,d)=>d.metros,       w:13, num:true},
   {t:'Bobinas',            v:(r,d)=>d.bobinas,      w:9,  num:true},
+  {t:'# de master',        v:(r,d)=>d.master,       w:10, num:true},    // SPEC-032
   {t:'Nómina Supervisor',  v:r=>r.supervisorNomina, w:11, folio:true},
   {t:'Nombre Supervisor',  v:r=>r.supervisorNombre, w:32, folio:true},
   {t:'Nómina Operador',    v:r=>r.operadorNomina,   w:11, folio:true},
@@ -3058,10 +3107,12 @@ function pintarRechazos(lista, mes, vista){
   if(borraAcc){ const vis = new Set(lista.map(r=>r._id)); [...mSel].forEach(k=>{ if(!vis.has(k)) mSel.delete(k); }); }
   const fmt = v => v==null ? '' : (typeof v==='number' ? v.toLocaleString('es-MX') : String(v));
   const lineas = filas.flatMap(x=>x.defs.map(y=>y.d));
-  const nDef = lineas.length, metros = lineas.reduce((a,d)=>a+(+d.metros||0), 0);
+  const nDef = lineas.length, metros = soloRechazo(lineas).reduce((a,d)=>a+(+d.metros||0), 0);
+  const mCond = lineas.filter(esCondicionado).reduce((a,d)=>a+(+d.metros||0), 0);    // SPEC-032
   let cuenta = (filtro==='quitadas' ? 'Quitados de Acciones: ' : '') + (mes ? `${lista.length} folio${lista.length===1?'':'s'} en ${nombreMes(mes)}`
                     : `Últimos ${lista.length} folio${lista.length===1?'':'s'}`) +
-    ` · ${nDef} defecto${nDef===1?'':'s'} · ${(+metros.toFixed(1)).toLocaleString('es-MX')} m`;
+    ` · ${nDef} defecto${nDef===1?'':'s'} · ${(+metros.toFixed(1)).toLocaleString('es-MX')} m de rechazo` +
+    (mCond>0 ? ` · ${(+mCond.toFixed(1)).toLocaleString('es-MX')} m condicionados` : '');
   if(enAcciones){
     const recup = lineas.reduce((a,d)=>a+(+d.recuperadoMetros||0), 0), sin = lineas.filter(d=>!d.accion).length;
     cuenta += ` · ${(+recup.toFixed(1)).toLocaleString('es-MX')} m recuperados · ${sin} sin acción`;
@@ -3225,7 +3276,7 @@ function sumarPorMes(recs){
     // SPEC-021: los metros cuentan en la máquina que genera; sin ella, en la de inspección.
     const maq = r.maquinaGenera || r.maquina;
     if(!/^\d{4}-\d{2}$/.test(mes) || !maq || !claveValida(maq)) return;
-    defectosDe(r).forEach(d=>{
+    soloRechazo(defectosDe(r)).forEach(d=>{                         // SPEC-032: lo condicionado no es merma
       if(!(+d.metros>0) || !d.defecto || !claveValida(d.defecto)) return;
       const x = ((acc[maq] = acc[maq]||{})[d.defecto] = acc[maq][d.defecto]||{});
       x[mes] = +((x[mes]||0) + (+d.metros)).toFixed(3);
@@ -3330,8 +3381,10 @@ const R_ENCABEZADOS = {
   defecto:['defecto'],
   numDefecto:['#defecto','numerodedefecto','nodefecto','numdefecto'],
   metros:['metroslineales','cantidadrechazada(metroslineales)','mtsrechazados','metrosrechazados','metros'],
-  etiquetasRech:['etiquetasrechazadas','cantidadrechazada(numerodeetiquetas)','numerodeetiquetasrechazadas','etiquetas'],
-  bobinas:['bobinas','cantidadrechazada(numerodebobinas)','numerodebobinas'],
+  etiquetasRech:['etiquetasrechazadas','cantidadrechazada(numerodeetiquetas)','numerodeetiquetasrechazadas','etiquetas','cantidadcondicionada(numerodeetiquetas)'],
+  bobinas:['bobinas','cantidadrechazada(numerodebobinas)','numerodebobinas','cantidadcondicionada(numerodebobinas)'],
+  condicion:['condicion'],                                                        // SPEC-032
+  master:['#demaster','#master','master','numerodemaster'],
   supervisorNomina:['nominasupervisor'], supervisorNombre:['nombresupervisor','supervisor'],
   operadorNomina:['nominaoperador'],     operadorNombre:['nombreoperador','operador'],
   inspectorNomina:['nominainspector'],   inspectorNombre:['nombreinspector','inspector']
@@ -3463,6 +3516,12 @@ async function procesarExcelRechazos(filas){
       const etiq = numDe(celda(x.r,'etiquetasRech')), bob = numDe(celda(x.r,'bobinas'));
       let metros = numDe(celda(x.r,'metros'));
       if(!d){ error = nomTxt ? 'defecto fuera del catálogo' : 'sin defecto'; break; }
+      // SPEC-032: condición (vacío = rechazo) y número de master
+      const condTxt = norm(txt(celda(x.r,'condicion')));
+      const cond = !condTxt || condTxt.startsWith('rech') ? 'rechazo' : condTxt.startsWith('cond') ? 'condicionado' : null;
+      if(!cond){ error = 'condición que no es Rechazo ni Condicionado'; break; }
+      const masTxt = txt(celda(x.r,'master')), mas = masTxt ? numDe(masTxt) : null;
+      if(mas!==null && (Number.isNaN(mas) || mas<=0 || !Number.isInteger(mas))){ error = '# de master que no es un entero mayor que cero'; break; }
       if(etiq!==null && (Number.isNaN(etiq) || etiq<=0 || !Number.isInteger(etiq))){ error = 'etiquetas rechazadas que no son un entero mayor que cero'; break; }
       // Con etiquetas y medidas, los metros salen de la fórmula aunque el archivo traiga otros.
       if(etiq!==null && med){ metros = metrosDeEtiquetas(etiq, med); calculado = true; }
@@ -3471,15 +3530,18 @@ async function procesarExcelRechazos(filas){
                             : 'sin etiquetas rechazadas ni metros'; break;
       }
       if(bob!==null && (Number.isNaN(bob) || bob<0 || !Number.isInteger(bob))){ error = 'bobinas que no son un entero'; break; }
-      const y = defs[d] = defs[d] || {defecto:d, etiquetas:null, metros:0, bobinas:null};
+      const kd = d+'|'+cond;                                      // SPEC-032: por defecto y condición
+      const y = defs[kd] = defs[kd] || {defecto:d, condicion:cond, etiquetas:null, metros:0, bobinas:null, master:null};
+      if(mas!==null && y.master===null) y.master = mas;
       y.metros = +(y.metros + metros).toFixed(2);                // mismo defecto dos veces: se suma
       if(etiq!==null) y.etiquetas = (y.etiquetas||0) + etiq;
       if(bob!==null) y.bobinas = (y.bobinas||0) + bob;
     }
     if(error){ rechazar(F, error); continue; }
     const defectos = Object.values(defs).map(d=>{
-      const o = {defecto:d.defecto};
+      const o = {defecto:d.defecto, condicion:d.condicion};
       if(numeroDeDefecto(d.defecto)) o.numero = numeroDeDefecto(d.defecto);
+      if(d.master!==null) o.master = d.master;
       if(d.etiquetas!==null) o.etiquetas = d.etiquetas;
       o.metros = d.metros;
       if(d.bobinas!==null) o.bobinas = d.bobinas;
@@ -3517,8 +3579,9 @@ async function procesarExcelRechazos(filas){
   const ahora = new Date().toISOString();
   const recs = nuevos.map(c=>{
     const r = {folioArchivo: /^fila \d+$/.test(c.folio) ? '' : c.folio, ordenProduccion:c.ordenProduccion, fecha:c.fecha, maquina:c.maquina, defectos:c.defectos,
-      metrosTotal: +c.defectos.reduce((a,d)=>a+d.metros,0).toFixed(3),
-      bobinasTotal: c.defectos.reduce((a,d)=>a+(d.bobinas||0),0),
+      metrosTotal: +soloRechazo(c.defectos).reduce((a,d)=>a+d.metros,0).toFixed(3),       // SPEC-032
+      bobinasTotal: soloRechazo(c.defectos).reduce((a,d)=>a+(d.bobinas||0),0),
+      ...metrosCond(c.defectos),
       etiquetasTotal: c.defectos.reduce((a,d)=>a+(d.etiquetas||0),0),
       ts: new Date(+c.fecha.slice(0,4), +c.fecha.slice(5,7)-1, +c.fecha.slice(8,10), 12).getTime(),
       origen:'excel', cargadoEn: ahora, capturoNomina: sesion.nomina, capturoNombre: sesion.nombre};
@@ -3735,7 +3798,7 @@ async function aplicarRenumeracion(){
 
 // SPEC-026: un rechazo ya registrado se reconoce por sus datos, no por el folio.
 function huellaRechazo(r){
-  const defs = defectosDe(r).map(d=>`${d.defecto}:${d.etiquetas==null?'':d.etiquetas}:${(+d.metros||0).toFixed(2)}`).sort().join(',');
+  const defs = defectosDe(r).map(d=>`${d.defecto}:${d.etiquetas==null?'':d.etiquetas}:${(+d.metros||0).toFixed(2)}${esCondicionado(d) ? ':cond' : ''}`).sort().join(',');   // SPEC-032
   return [r.fecha, String(r.ordenProduccion||'').toUpperCase(), r.etiqueta||'', r.maquinaGenera||r.maquina||'', defs].join('|');
 }
 
@@ -3756,7 +3819,7 @@ function pedirBorrarRechazo(id){
     <div style="font-size:12.5px;color:var(--text2);line-height:1.5;margin-bottom:10px">
       ${esc(r.fecha)} · ${esc(r.maquina)}${r.etiqueta ? ' · etiqueta '+esc(r.etiqueta) : ''}</div>
     ${defectosDe(r).map(d=>`<div class="ficha-fila"><span>${esc(d.defecto)}</span>
-      <span>${n(d.metros)} m${d.bobinas!=null ? ' · '+n(d.bobinas)+' bob.' : ''}</span></div>`).join('')}
+      <span>${esCondicionado(d) ? 'condicionado · ' : ''}${n(d.metros)} m${d.bobinas!=null ? ' · '+n(d.bobinas)+' bob.' : ''}${d.master ? ' · master '+d.master : ''}</span></div>`).join('')}
     <div class="aviso aviso-amber" style="margin:12px 0 0">Sus metros dejan de contar en el foco y el
       folio queda libre para capturarse otra vez. Se guarda una copia con tu nombre y el motivo.</div>
     <label>Motivo</label>
@@ -4011,6 +4074,9 @@ async function editarRechazo(id){
     div.querySelector('.r-def-e').value = d.etiquetas!=null ? d.etiquetas : '';
     div.querySelector('.r-def-m').value = d.metros!=null ? d.metros : '';
     div.querySelector('.r-def-b').value = d.bobinas!=null ? d.bobinas : '';
+    div.querySelector('.r-def-cond').value = esCondicionado(d) ? 'condicionado' : 'rechazo';     // SPEC-032
+    div.querySelector('.r-def-master').value = d.master!=null ? d.master : '';
+    aplicarCondicion(div);
   });
   totalRechazo();
   const origen = r.origen==='excel' ? 'cargado de Excel' : 'capturado';
@@ -4067,8 +4133,9 @@ async function guardarEdicion(d, err){
   const {_id, ...antes} = viejo;
   const ahora = new Date().toISOString();
   const rec = {...antes, folio:d.folio, ordenProduccion:d.ordenProduccion, maquina:d.maquina, maquinaGenera:d.maquinaGenera, ...d.per, defectos:d.defectos,
-    metrosTotal:  +d.defectos.reduce((a,x)=>a+x.metros, 0).toFixed(3),
-    bobinasTotal: d.defectos.reduce((a,x)=>a+(x.bobinas||0), 0),
+    metrosTotal:  +soloRechazo(d.defectos).reduce((a,x)=>a+x.metros, 0).toFixed(3),     // SPEC-032
+    bobinasTotal: soloRechazo(d.defectos).reduce((a,x)=>a+(x.bobinas||0), 0),
+    ...metrosCond(d.defectos),
     etiquetasTotal: d.defectos.reduce((a,x)=>a+(x.etiquetas||0), 0),
     editadoPorNomina: sesion.nomina, editadoPorNombre: sesion.nombre, editadoEn: ahora};
   delete rec.defecto; delete rec.metros; delete rec.bobinas;      // formato de la v1.5.0

@@ -8,7 +8,7 @@ implementar el código.
 
 **Versión objetivo:** 1.0 — reconstrucción desde cero
 **Fecha:** 9 de septiembre de 2026
-**Versión vigente:** 1.29.0 — estados revisados contra el código el 26 de
+**Versión vigente:** 1.30.0 — estados revisados contra el código el 26 de
 noviembre de 2026
 **Metodología:** Spec-Driven Development (SDD)
 
@@ -63,6 +63,7 @@ se puede ir del documento al código y de regreso.
 | 029 | Borrar (solo administrador); en Acciones, solo la acción | Implementado |
 | 030 | Recuperar folios borrados | Implementado |
 | 031 | Ayudas emergentes (tooltips) | Implementado — por ahora solo en «Kit completo» |
+| 032 | Condición del defecto y número de master | Implementado |
 
 ---
 
@@ -1853,6 +1854,55 @@ llenarla de texto.
 | Dónde | Texto |
 |---|---|
 | Arranque → Requisitos previos → **Kit completo** | El kit contiene: Bitácora · Estándar (debe contener la sábana física y las mediciones) · Ficha técnica · Ficha gráfica (en lista) |
+
+---
+
+# SPEC-032 — Condición del defecto (rechazo o condicionado) y número de master
+
+**Estado:** implementado (v1.30.0).
+
+### Por qué
+No todo lo que se aparta en un folio es rechazo: parte del material queda
+**condicionado**. Hay que registrarlo sin que infle la merma, y saber de qué
+master sale cada defecto.
+
+### En el formulario (Merma → Registro de rechazo)
+En cada defecto:
+- **Condición**, a la derecha de «# defecto»: lista con **Rechazo** (por omisión)
+  o **Condicionado**.
+- Con **Condicionado**, las tres cantidades dicen «condicionada» en lugar de
+  «rechazada»: número de etiquetas, número de bobinas y metros lineales. Los
+  mensajes de error también.
+- **# de master**, a la derecha de «número de bobinas»: entero mayor que cero,
+  opcional.
+- Un defecto puede ir dos veces en el mismo folio solo si una es rechazo y la
+  otra condicionado.
+- El bloque de un defecto condicionado se resalta en ámbar. Con varios
+  defectos, el total del folio separa rechazo y condicionado.
+- En el teléfono, Condición y # de master van cada uno en su renglón.
+
+### Qué cuenta como merma
+**Solo el rechazo.** Lo condicionado se guarda y se ve, pero **no suma**:
+- al foco ni al resumen por máquina y mes (`mermaResumen`, SPEC-018);
+- a los metros del total de la tabla, que muestra aparte los metros
+  condicionados;
+- a `metrosTotal` y `bobinasTotal` del folio, que solo suman el rechazo; lo
+  condicionado va en `metrosCondicionados`.
+
+### Qué se guarda
+En cada defecto del folio: `condicion` (`rechazo` o `condicionado`) y, si se
+capturó, `master`. Los folios anteriores no tienen `condicion`: se leen como
+rechazo, así que el foco no cambia.
+
+### Tablas, Excel y carga
+- La tabla de rechazos (Merma y Acciones) y su exportación tienen las columnas
+  **Condición**, después de Defecto, y **# de master**, después de Bobinas. La
+  columna «Etiquetas rechazadas» pasa a llamarse **Etiquetas**.
+- La plantilla y la carga del Excel (SPEC-018) aceptan **Condición** (Rechazo,
+  Condicionado o vacío = Rechazo) y **# de master**. En la carga, el mismo
+  defecto con la misma condición en varios renglones de un folio se suma, como
+  antes.
+- La huella para detectar duplicados (SPEC-026) distingue lo condicionado.
 
 ---
 

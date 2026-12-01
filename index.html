@@ -637,6 +637,14 @@ td.td-b .m-sel,th .m-sel{width:16px;height:16px;margin:0 6px 0 0;vertical-align:
 
   <!-- Acciones correctivas (SPEC-007) -->
   <section id="pg-acciones" class="hide">
+    <!-- SPEC-033 (v1.32.0): un filtro de supervisor para las dos tablas -->
+    <div class="card">
+      <div class="gal-acciones" style="margin-top:0;align-items:center">
+        <label for="f-supervisor" style="margin:0;font-weight:700;color:var(--navy-dark)">Supervisor</label>
+        <select id="f-supervisor" class="r-mes" style="flex:1 1 260px;max-width:420px" onchange="filtrarSupervisor()"></select>
+        <span id="f-sup-nota" class="r-cuenta"></span>
+      </div>
+    </div>
     <div class="card">
       <div class="card-t">Acciones de la inspección</div>
       <div class="gal-acciones" style="margin-top:0">
@@ -2368,9 +2376,33 @@ const I_COLUMNAS = [
   {t:'Fecha de cierre',    v:h=>h.fechaCierre,       w:12}
 ];
 
+// SPEC-033 (v1.32.0): filtro de supervisor, común a las dos tablas de Acciones.
+// '' = todos; '-' = sin supervisor; si no, la nómina.
+const supFiltro = () => ($('f-supervisor') && $('f-supervisor').value) || '';
+const pasaSupervisor = x => { const f = supFiltro(); if(!f) return true;
+  const n = String((x && x.supervisorNomina) || ''); return f==='-' ? !n : n===f; };
+function pintarSupervisores(){
+  const sel = $('f-supervisor'); if(!sel) return;
+  const actual = sel.value, nom = {};
+  const juntar = x => { const n = String(x.supervisorNomina||''); if(n && (!nom[n] || !nom[n].nombre)) nom[n] = {nombre: x.supervisorNombre||''}; };
+  DB.hallazgos.forEach(juntar); Object.values(rTablaPorId||{}).forEach(juntar);
+  if(sesion.rol==='SUPERVISOR' && !nom[sesion.nomina]) nom[sesion.nomina] = {nombre: sesion.nombre};
+  if(actual && actual!=='-' && !nom[actual]) nom[actual] = {nombre:''};
+  const lista = Object.keys(nom).sort((a,b)=>(nom[a].nombre||a).localeCompare(nom[b].nombre||b,'es'));
+  sel.innerHTML = '<option value="">Todos los supervisores</option>' +
+    lista.map(n=>`<option value="${esc(n)}">${esc(nom[n].nombre || 'Nómina '+n)} (${esc(n)})${n===String(sesion.nomina) ? ' · yo' : ''}</option>`).join('') +
+    '<option value="-">Sin supervisor</option>';
+  sel.value = actual; if(sel.value!==actual) sel.value = '';
+  $('f-sup-nota').textContent = sel.value ? 'Filtra las dos tablas y lo que se exporta.' : '';
+}
+function filtrarSupervisor(){
+  $('f-sup-nota').textContent = supFiltro() ? 'Filtra las dos tablas y lo que se exporta.' : '';
+  pintarAcciones(); repintarVista('acciones');
+}
 function accionesFiltradas(){
   const estado = $('f-estado').value, mes = $('i-mes').value;
   return DB.hallazgos
+    .filter(pasaSupervisor)
     .filter(h=>!estado || (h.estado||'abierta')===estado)
     .filter(h=>!mes || String(h.fecha||'').slice(0,7)===mes)
     .sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||'')) || (b.ts||0)-(a.ts||0));
@@ -2378,6 +2410,7 @@ function accionesFiltradas(){
 
 function pintarAcciones(){
   if(!$('i-mes').options.length){ pintarMesesExcel('i-mes'); $('i-mes').value = ''; }   // todo, para no esconder abiertas viejas
+  pintarSupervisores();
   const list = accionesFiltradas();
   const abiertas = list.filter(h=>(h.estado||'abierta')!=='cerrada').length;
   $('i-cuenta').textContent = list.length ? `${list.length} hallazgo${list.length===1?'':'s'} · ${abiertas} abierto${abiertas===1?'':'s'}` : '';
@@ -3144,13 +3177,14 @@ function pintarRechazos(lista, mes, vista){
   // SPEC-023: filtro por renglón (defecto) en Acciones; se conserva el índice del defecto.
   const filtro = enAcciones ? $('a-filtro').value : '';
   // SPEC-029 (v1.25.0): los folios quitados de Acciones solo se ven con el filtro «Quitadas».
-  if(enAcciones) lista = lista.filter(r => filtro==='quitadas' ? !!r.accionesQuitado : !r.accionesQuitado);
+  if(enAcciones) lista = lista.filter(r => filtro==='quitadas' ? !!r.accionesQuitado : !r.accionesQuitado).filter(pasaSupervisor);   // SPEC-033
   const fDef = filtro==='quitadas' ? '' : filtro;
   const filas = lista.map(r=>({r, defs: defectosDe(r).map((d,idx)=>({d, idx}))
       .filter(x=> !fDef || (fDef==='con' ? !!x.d.accion : !x.d.accion))}))
     .filter(x=>x.defs.length || !fDef);
   if(!filas.length){
     if(borraAcc){ mSel.clear(); pintarBarraSel(); }
+    if(enAcciones) pintarSupervisores();
     $(V.cuenta).textContent = '';
     $(V.lista).innerHTML = `<div class="vacio">${filtro==='quitadas' ? 'No hay folios quitados de Acciones'+(mes ? ' en '+nombreMes(mes) : '')+'.'
       : filtro ? 'Ningún rechazo coincide con el filtro.'
@@ -3216,6 +3250,7 @@ function pintarRechazos(lista, mes, vista){
         onchange="marcarTodos(this)">${filtro==='quitadas' ? 'Regresar' : 'Quitar'}</th>` : ''}</tr></thead>
     <tbody>${cuerpo}</tbody></table></div>`;
   if(borraAcc) pintarBarraSel();                            // SPEC-029
+  if(enAcciones) pintarSupervisores();                       // SPEC-033: los supervisores de los folios leídos
 }
 
 /* ── Exportar a Excel por mes, o todo el histórico ──
@@ -3270,6 +3305,7 @@ async function exportarRechazos(vista){
     const lista = Object.values(v)
       .filter(r => !mes || String(r.fecha||'').slice(0,7) === mes)
       .filter(r => !V.acciones || (fq ? !!r.accionesQuitado : !r.accionesQuitado))
+      .filter(r => !V.acciones || pasaSupervisor(r))                  // SPEC-033
       .sort(ordenRechazos);
     if(!lista.length){ toast(mes ? `No hay rechazos en ${nombreMes(mes)}` : 'No hay rechazos que exportar'); return; }
 
@@ -3945,7 +3981,7 @@ async function pedirQuitarAcciones(ids){
   if(ids===null){
     const btn = $('a-quitar-todas'); btn.disabled = true; btn.textContent = 'Contando…';
     try{ const v = (await db.ref('cal/merma2').once('value')).val() || {};
-         recs = Object.keys(v).filter(id=>!v[id].accionesQuitado).map(id=>({_id:id, ...v[id]})); }
+         recs = Object.keys(v).filter(id=>!v[id].accionesQuitado && pasaSupervisor(v[id])).map(id=>({_id:id, ...v[id]})); }   // SPEC-033: respeta el supervisor
     catch(e){ toast('No se pudo leer: '+e.message); return; }
     finally{ btn.disabled = false; btn.textContent = 'Quitar todas (todos los meses)'; }
   } else recs = ids.map(id=>rTablaPorId[id]).filter(r=>r && !r.accionesQuitado);
@@ -3956,7 +3992,7 @@ async function pedirQuitarAcciones(ids){
   cerrarModal('modal-borrar');
   const c = document.createElement('div'); c.className='modal'; c.id='modal-borrar';
   c.innerHTML = `<div class="modal-box">
-    <div class="modal-t">Quitar ${recs.length===1 ? 'el folio '+esc(recs[0].folio||'') : recs.length+' folios'} de Acciones${ids===null ? ' (todos los meses)' : ''}</div>
+    <div class="modal-t">Quitar ${recs.length===1 ? 'el folio '+esc(recs[0].folio||'') : recs.length+' folios'} de Acciones${ids===null ? ' (todos los meses'+(supFiltro() ? ', solo el supervisor elegido' : '')+')' : ''}</div>
     ${recs.length>1 ? `<div style="font-size:12.5px;color:var(--text2);line-height:1.5;margin-bottom:10px">
       ${esc(folios.slice(0,10).join(', '))}${folios.length>10 ? ' y '+(folios.length-10)+' más' : ''}</div>` : ''}
     <div class="aviso" style="margin:0"><b>No se borra ningún rechazo.</b> ${recs.length===1 ? 'Se queda' : 'Se quedan'} en la

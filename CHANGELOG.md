@@ -11,6 +11,18 @@ historial del repositorio y de `SPECS.md`.
 
 ---
 
+## [1.32.0] — 2026-12-01
+
+### Agregado
+
+- **Filtro de supervisor** en la pestaña Acciones (SPEC-033): filtra Acciones
+  de la inspección y Acciones de merma a la vez, y lo que exportan. Opciones:
+  todos, cada supervisor (el propio marcado «yo») y sin supervisor.
+- «Quitar todas (todos los meses)» respeta el supervisor elegido.
+- Caché del service worker a `calidad-v1.32.0`.
+
+---
+
 ## [1.31.0] — 2026-12-01
 
 ### Cambiado

@@ -8,7 +8,7 @@ implementar el código.
 
 **Versión objetivo:** 1.0 — reconstrucción desde cero
 **Fecha:** 9 de septiembre de 2026
-**Versión vigente:** 1.31.0 — estados revisados contra el código el 26 de
+**Versión vigente:** 1.32.0 — estados revisados contra el código el 26 de
 noviembre de 2026
 **Metodología:** Spec-Driven Development (SDD)
 
@@ -1929,6 +1929,17 @@ y solo atiende lo de **su** gente.
 - Las acciones de antes de la v1.31.0 no traen supervisor en la inspección:
   solo el administrador las atiende.
 - El administrador sigue atendiendo todas.
+
+### Filtro de supervisor (v1.32.0)
+Arriba de la pestaña **Acciones**, un selector **Supervisor** (todos los
+papeles) que filtra **las dos tablas**, Acciones de la inspección y Acciones de
+merma, y lo que cada una exporta a Excel:
+- **Todos los supervisores** (por omisión), cada supervisor por nombre y nómina
+  (el propio marcado «yo») y **Sin supervisor** (registros anteriores a que se
+  pidiera).
+- La lista se arma con los supervisores de los hallazgos y de los folios de
+  merma del mes que se está viendo.
+- «Quitar todas (todos los meses)» (SPEC-029) respeta el supervisor elegido.
 
 ### Supervisor en la inspección
 En **Datos de la inspección** (arranque y seguimiento), después del operador:

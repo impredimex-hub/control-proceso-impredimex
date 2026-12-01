@@ -8,7 +8,7 @@ implementar el código.
 
 **Versión objetivo:** 1.0 — reconstrucción desde cero
 **Fecha:** 9 de septiembre de 2026
-**Versión vigente:** 1.33.0 — estados revisados contra el código el 26 de
+**Versión vigente:** 1.34.0 — estados revisados contra el código el 26 de
 noviembre de 2026
 **Metodología:** Spec-Driven Development (SDD)
 
@@ -793,7 +793,7 @@ misma tabla.
 
 ### Periodo
 Selector de mes (por el inicio de cada grupo) o todo el histórico; por omisión,
-el mes en curso. Los grupos van del más reciente al más antiguo por su última
+**todo el histórico** (desde la v1.34.0). Los grupos van del más reciente al más antiguo por su última
 actividad.
 
 ### Exportar a Excel (v1.29.0)
@@ -1162,6 +1162,13 @@ Una sola pestaña **Merma**, en este orden:
 - La carga no avisa de folios que ya están **dentro de la base histórica**
   agregada: esa base no guarda folios.
 
+
+### Periodo por omisión (v1.34.0)
+Las tablas con selector de mes (Rechazos registrados, Acciones de merma,
+Acciones de la inspección, Corridas terminadas e Inspecciones registradas)
+abren en **Todo el histórico**. En Rechazos registrados y Acciones de merma,
+«Todo el histórico» muestra **todos** los folios; antes eran los 300 más
+recientes.
 ---
 
 # SPEC-019 — Editar y borrar un rechazo
@@ -1714,7 +1721,7 @@ seguimientos por master y cierre (SPEC-014).
 ### Corridas terminadas (v1.22.0)
 Una corrida terminada no se borra: queda en `cal/corridas` con estado
 `cerrada`. En **Historial → Corridas terminadas** se consulta:
-- **Tabla por mes de liberación** (o todo el histórico): máquina, OP, etiqueta,
+- **Tabla por mes de liberación** (o todo el histórico, que es lo que muestra al abrir desde la v1.34.0): máquina, OP, etiqueta,
   nombre, liberada (fecha y hora) y quién la liberó, terminada y quién la
   terminó, duración, revisiones, último master y motivo de cierre (terminada o
   nuevo arranque). Se lee al abrir la pestaña; no es una escucha en vivo.

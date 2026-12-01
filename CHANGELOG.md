@@ -11,6 +11,20 @@ historial del repositorio y de `SPECS.md`.
 
 ---
 
+## [1.34.0] — 2026-12-01
+
+### Cambiado
+
+- Las tablas con selector de mes abren en **Todo el histórico** en lugar del
+  mes en curso: Rechazos registrados, Acciones de merma, Corridas terminadas e
+  Inspecciones registradas (Acciones de la inspección ya lo hacía).
+- En Rechazos registrados y Acciones de merma, «Todo el histórico» muestra
+  todos los folios (antes, los 300 más recientes). Los conteos llevan
+  separador de miles.
+- Caché del service worker a `calidad-v1.34.0`.
+
+---
+
 ## [1.33.0] — 2026-12-01
 
 ### Cambiado

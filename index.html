@@ -3210,7 +3210,7 @@ function pintarRechazos(lista, mes, vista){
   const borraAcc = sesion.rol==='ADMIN' && enAcciones;         // SPEC-029
   lista.forEach(r=>{ if(r._id) rTablaPorId[r._id] = r; });
   lista = lista.slice().sort(ordenRechazos);
-  if(!mes) lista = lista.slice(0, 300);
+  // v1.34.0: todo el histórico se muestra completo (antes, los últimos 300).
   // SPEC-023: filtro por renglón (defecto) en Acciones; se conserva el índice del defecto.
   const filtro = enAcciones ? $('a-filtro').value : '';
   // SPEC-029 (v1.25.0): los folios quitados de Acciones solo se ven con el filtro «Quitadas».
@@ -3233,9 +3233,10 @@ function pintarRechazos(lista, mes, vista){
   const lineas = filas.flatMap(x=>x.defs.map(y=>y.d));
   const nDef = lineas.length, metros = soloRechazo(lineas).reduce((a,d)=>a+(+d.metros||0), 0);
   const mCond = lineas.filter(esCondicionado).reduce((a,d)=>a+(+d.metros||0), 0);    // SPEC-032
-  let cuenta = (filtro==='quitadas' ? 'Quitados de Acciones: ' : '') + (mes ? `${lista.length} folio${lista.length===1?'':'s'} en ${nombreMes(mes)}`
-                    : `Últimos ${lista.length} folio${lista.length===1?'':'s'}`) +
-    ` · ${nDef} defecto${nDef===1?'':'s'} · ${(+metros.toFixed(1)).toLocaleString('es-MX')} m de rechazo` +
+  const nF = lista.length.toLocaleString('es-MX');
+  let cuenta = (filtro==='quitadas' ? 'Quitados de Acciones: ' : '') + (mes ? `${nF} folio${lista.length===1?'':'s'} en ${nombreMes(mes)}`
+                    : `${nF} folio${lista.length===1?'':'s'} en todo el histórico`) +
+    ` · ${nDef.toLocaleString('es-MX')} defecto${nDef===1?'':'s'} · ${(+metros.toFixed(1)).toLocaleString('es-MX')} m de rechazo` +
     (mCond>0 ? ` · ${(+mCond.toFixed(1)).toLocaleString('es-MX')} m condicionados` : '');
   if(enAcciones){
     const recup = lineas.reduce((a,d)=>a+(+d.recuperadoMetros||0), 0);
@@ -3313,6 +3314,7 @@ function pintarMesesExcel(id){
     ops.push(`<option value="${m}">${nombreMes(m).replace(/^./, c=>c.toUpperCase())}</option>`);
   }
   sel.innerHTML = ops.join('') + '<option value="">Todo el histórico</option>';
+  sel.value = '';                     // v1.34.0: por omisión, todo el histórico
 }
 
 /* SPEC-018: la tabla muestra el mes elegido. Las claves empiezan con la fecha,
@@ -3338,8 +3340,9 @@ async function leerTablaRechazos(vista){
   };
   const ref = db.ref('cal/merma2');
   escuchar('anteriores', ref.orderByKey().startAt('-').endAt('-\uf8ff'));
+  // v1.34.0: «Todo el histórico» lee todos los rechazos (antes, los últimos 300).
   escuchar('fechados', mes ? ref.orderByKey().startAt(mes).endAt(mes+'\uf8ff')
-                           : ref.orderByKey().startAt('0').limitToLast(300));
+                           : ref.orderByKey().startAt('0'));
 }
 
 async function exportarRechazos(vista){

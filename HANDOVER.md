@@ -3,7 +3,7 @@
 Lo que necesita saber quien reciba esta aplicación para operarla, corregirla y
 extenderla sin depender de quien la construyó.
 
-**Versión de la aplicación:** 1.30.0
+**Versión de la aplicación:** 1.31.0
 **Última actualización de este documento:** 24 de noviembre de 2026
 **Desarrollo original:** Victor Moreno
 
@@ -147,10 +147,10 @@ en la SPEC-010.
 
 | Ruta | Quién escribe | Qué guarda |
 |---|---|---|
-| `cal/inspecciones/<id>` | Inspector, Admin | Etapa (`arranque` en registros viejos; `proceso` = seguimiento a corrida), `op`, `master`, `corridaId`, `puntos`, `puntosNoCumple` (SPEC-028), turno, `hora` (SPEC-027), máquina, etiqueta, `operadorNomina`, `operadorNombre`, `etiquetaNombre`, `etiquetaCliente`, `etiquetaEnGaleria`, fecha (local, `AAAA-MM-DD`), `ts`, `inspectorNomina`, `inspectorNombre`, `resultado`, `variables`, `variablesDesviadas` y, si no pasó, `hallazgoId` |
-| `cal/hallazgos/<id>` | Inspector, Admin; al cerrar, Supervisor o Admin | Lo de la inspección más `defecto`, `causa`, `causaDeterminada`, `metros`, `paro`, `obs`, `estado`; al cerrar, `correccion`, `cerradoPorNomina`, `cerradoPorNombre`, `fechaCierre`, `tsCierre` |
-| `cal/arranques/<id>` | Los tres papeles | Arranque de calidad (SPEC-028): máquina, `area`, `formato`, `op`, etiqueta, operador, auditor, fecha, hora, turno, `requisitos`, `puntos` (`r`, `medida`, `nominal`, `tol`, `grado`, `gradoMin`, `estandar`), `areaLibre`, `comentarios`, `resultado` (`liberado` / `no liberado`), `motivos`, `intento` y, si se liberó, `corridaId` |
-| `cal/corridas/<AAAA-MM-DD>_<id>` | Los tres papeles | La fecha es la de liberación (desde la v1.22.0; las de prueba anteriores no la traen). Corrida abierta por un arranque liberado: máquina, `op`, etiqueta, `arranqueId`, `liberoNomina`, `liberoNombre`, fecha, hora, `estado` (`activa` / `cerrada`), `revisiones`, `masters` (el más alto revisado), `ultimaHora`, `ultimoResultado`, `ultimoOperadorNomina`, `ultimoOperadorNombre`; al cerrar, `cerrada*` y `motivoCierre` (`terminada` / `nuevo arranque`) |
+| `cal/inspecciones/<id>` | Inspector, Admin | Etapa (`arranque` en registros viejos; `proceso` = seguimiento a corrida), `op`, `master`, `corridaId`, `puntos`, `puntosNoCumple` (SPEC-028), turno, `hora` (SPEC-027), máquina, etiqueta, `supervisorNomina`, `supervisorNombre` (SPEC-033), `operadorNomina`, `operadorNombre`, `etiquetaNombre`, `etiquetaCliente`, `etiquetaEnGaleria`, fecha (local, `AAAA-MM-DD`), `ts`, `inspectorNomina`, `inspectorNombre`, `resultado`, `variables`, `variablesDesviadas` y, si no pasó, `hallazgoId` |
+| `cal/hallazgos/<id>` | Inspector, Admin; al cerrar, Admin o el Supervisor cuya nómina trae (`supervisorNomina`, SPEC-033) | Lo de la inspección más `defecto`, `causa`, `causaDeterminada`, `metros`, `paro`, `obs`, `estado`; al cerrar, `correccion`, `cerradoPorNomina`, `cerradoPorNombre`, `fechaCierre`, `tsCierre` |
+| `cal/arranques/<id>` | Los tres papeles | Arranque de calidad (SPEC-028): máquina, `area`, `formato`, `op`, etiqueta, operador, supervisor (SPEC-033), auditor, fecha, hora, turno, `requisitos`, `puntos` (`r`, `medida`, `nominal`, `tol`, `grado`, `gradoMin`, `estandar`), `areaLibre`, `comentarios`, `resultado` (`liberado` / `no liberado`), `motivos`, `intento` y, si se liberó, `corridaId` |
+| `cal/corridas/<AAAA-MM-DD>_<id>` | Los tres papeles | La fecha es la de liberación (desde la v1.22.0; las de prueba anteriores no la traen). Corrida abierta por un arranque liberado: máquina, `op`, etiqueta, `arranqueId`, `liberoNomina`, `liberoNombre`, fecha, hora, `estado` (`activa` / `cerrada`), `revisiones`, `masters` (el más alto revisado), `ultimaHora`, `ultimoResultado`, `ultimoOperadorNomina`, `ultimoOperadorNombre`, `supervisorNomina`, `ultimoSupervisorNomina`, `ultimoSupervisorNombre` (SPEC-033); al cerrar, `cerrada*` y `motivoCierre` (`terminada` / `nuevo arranque`) |
 | `cal/merma2Recuperados/<id>` | Admin | Folios recuperados de `merma2Borrados` (SPEC-030): folio, quién y cuándo lo recuperó, cuándo se había borrado y el motivo |
 | `cal/borrados/<tipo>/<id>` | Admin | Copia de lo borrado (SPEC-029): `corridas`, `hallazgos`, `inspecciones`, `arranques`, `correcciones` (de hallazgos reabiertos) o `accionesMerma` (lo recuperado y la acción de un defecto), con `borradoPorNomina`, `borradoPorNombre`, `borradoEn` y `motivo`. Sirve para recuperar un registro |
 | `cal/especificaciones/<área>/<punto>` | Admin | Lo que cambió del formato de arranque: `std`, `seg`, `tol` (mm), `gradoMin`, y quién y cuándo. Lo que no está aquí viene del código (`FORMATOS_BASE`) |

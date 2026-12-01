@@ -8,7 +8,7 @@ implementar el código.
 
 **Versión objetivo:** 1.0 — reconstrucción desde cero
 **Fecha:** 9 de septiembre de 2026
-**Versión vigente:** 1.30.0 — estados revisados contra el código el 26 de
+**Versión vigente:** 1.31.0 — estados revisados contra el código el 26 de
 noviembre de 2026
 **Metodología:** Spec-Driven Development (SDD)
 
@@ -64,6 +64,7 @@ se puede ir del documento al código y de regreso.
 | 030 | Recuperar folios borrados | Implementado |
 | 031 | Ayudas emergentes (tooltips) | Implementado — por ahora solo en «Kit completo» |
 | 032 | Condición del defecto y número de master | Implementado |
+| 033 | Supervisor de producción | Implementado |
 
 ---
 
@@ -147,7 +148,7 @@ inspección va por máquina.
 | Papel | Quién | Qué hace |
 |---|---|---|
 | `INSPECTOR` | Inspectores de calidad | Inspecciona en cualquier etapa, registra hallazgos y causas |
-| `SUPERVISOR` | Supervisores de producción | Recibe avisos de paro, atiende y cierra acciones correctivas |
+| `SUPERVISOR` | Supervisores de producción | Recibe avisos de paro; atiende y cierra **las acciones que le corresponden** (SPEC-033) |
 | `ADMIN` | Jefatura de calidad | Todo lo anterior, más catálogos, matriz de causas y criterios de muestreo |
 
 ### Reglas de negocio
@@ -165,15 +166,16 @@ Las pestañas se muestran según el papel:
 | Historial | ✓ | ✓ | ✓ |
 | Comportamiento | ✓ | ✓ | ✓ |
 | Matriz | | | ✓ |
-| Merma: formulario y tabla | ✓ | ✓ | ✓ |
+| Merma: formulario (registrar rechazos) | ✓ | | ✓ |
+| Merma: tabla de rechazos | ✓ | ✓ | ✓ |
 | Merma: cargar Excel | | | ✓ |
 | Merma: editar y borrar un rechazo | | | ✓ |
 | Acciones de merma: consultar | ✓ | ✓ | ✓ |
-| Acciones de merma: registrar recuperado y acción | | ✓ | ✓ |
+| Acciones de merma: registrar recuperado y acción | | ✓ solo sus folios | ✓ |
 | Galería (consulta) | ✓ | ✓ | ✓ |
 | Galería (cargar, alta, edición y borrado de etiquetas; catálogo de defectos) | | | ✓ |
 
-El botón «Atender y cerrar» solo aparece a `SUPERVISOR` y `ADMIN`.
+El botón «Atender y cerrar» aparece al `ADMIN` en todas y al `SUPERVISOR` solo en las que le corresponden (SPEC-033).
 
 ### Lo que falta
 - **Un administrador puede cerrar un hallazgo que él mismo levantó**, porque
@@ -1903,6 +1905,42 @@ rechazo, así que el foco no cambia.
   defecto con la misma condición en varios renglones de un folio se suma, como
   antes.
 - La huella para detectar duplicados (SPEC-026) distingue lo condicionado.
+
+---
+
+# SPEC-033 — Supervisor de producción
+
+**Estado:** implementado (v1.31.0).
+
+### Por qué
+El perfil `SUPERVISOR` es de **producción**, no de calidad: no captura rechazos,
+y solo atiende lo de **su** gente.
+
+### Qué cambia
+- **No registra rechazos.** En Merma no ve el formulario «Registro de
+  rechazo»; sí ve la tabla de rechazos registrados.
+- **Ve todas las acciones, pero solo atiende las suyas**:
+  - **Acciones de la inspección**: «Atender y cerrar» solo aparece en los
+    hallazgos cuya inspección registró **su nómina como supervisor**. En las
+    demás dice «Le corresponde a <nombre>».
+  - **Acciones de merma**: «Registrar / Cambiar» (recuperado y acción) solo
+    aparece en los folios cuyo **Nómina Supervisor** es la suya.
+  - Las funciones que guardan también lo revisan, no solo la pantalla.
+- Las acciones de antes de la v1.31.0 no traen supervisor en la inspección:
+  solo el administrador las atiende.
+- El administrador sigue atendiendo todas.
+
+### Supervisor en la inspección
+En **Datos de la inspección** (arranque y seguimiento), después del operador:
+- **Nómina supervisor**, obligatoria, con el **nombre automático** desde el
+  padrón de RRHH (SPEC-009), igual que el operador.
+- Se guarda en la inspección, en el arranque y en el hallazgo
+  (`supervisorNomina`, `supervisorNombre`), y la corrida guarda el último
+  (`ultimoSupervisorNomina`, `ultimoSupervisorNombre`).
+- Con la corrida liberada sigue editable, como el operador (cambio de turno); al
+  volver a una corrida se propone el último supervisor que registró.
+- La tabla de Acciones de la inspección y su Excel tienen la columna
+  **Supervisor**.
 
 ---
 

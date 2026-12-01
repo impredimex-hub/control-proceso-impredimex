@@ -553,6 +553,13 @@ td.td-b .m-sel,th .m-sel{width:16px;height:16px;margin:0 6px 0 0;vertical-align:
         <div><label>Nombre operador</label><textarea id="f-nombre-ope" class="derivado" rows="1" readonly tabindex="-1"></textarea></div>
       </div>
       <div id="f-aviso-ope"></div>
+      <!-- SPEC-033: el supervisor de producción al que le corresponde lo que se encuentre -->
+      <div class="row r-persona" style="margin-top:2px">
+        <div><label>Nómina supervisor</label><input id="f-nom-sup" inputmode="numeric" autocomplete="off"
+          oninput="fSupervisorEscrito()" onchange="fBuscarSupervisor()"></div>
+        <div><label>Nombre supervisor</label><textarea id="f-nombre-sup" class="derivado" rows="1" readonly tabindex="-1"></textarea></div>
+      </div>
+      <div id="f-aviso-sup"></div>
       <div class="row r-tres r-auto">
         <div><label>Hora de inspección · automática</label>
           <div id="f-hora" class="campo-fijo"><span style="margin:0">Se registra al terminar</span></div></div>
@@ -749,7 +756,7 @@ td.td-b .m-sel,th .m-sel{width:16px;height:16px;margin:0 6px 0 0;vertical-align:
   <!-- Merma (SPEC-018): formulario del día a día, carga de Excel mientras se
        estandariza el formulario, y la tabla. Una sola fuente de datos. -->
   <section id="pg-merma" class="hide">
-    <div class="card">
+    <div class="card" id="m-registro">
       <div class="card-t">Registro de rechazo</div>
       <div id="r-editando" class="aviso aviso-amber hide"></div>
       <div class="row r-tres">
@@ -1579,6 +1586,8 @@ function fijarCorrida(c){
     // El operador se propone: el de la última revisión de la corrida, o el del arranque.
     const nom = c.ultimoOperadorNomina || c.operadorNomina;
     if(nom && $('f-nom-ope').value.trim() !== nom){ $('f-nom-ope').value = nom; fOperadorEscrito(); fBuscarOperador(); }
+    const sn = c.ultimoSupervisorNomina || c.supervisorNomina;                    // SPEC-033
+    if(sn && $('f-nom-sup').value.trim() !== sn){ $('f-nom-sup').value = sn; fSupervisorEscrito(); fBuscarSupervisor(); }
   } else if(antes){
     op.value = ''; et.value = ''; ms.value = ''; etiquetaEscrita();
   }
@@ -1635,6 +1644,12 @@ async function validarComunes(){
   if(!op || op.estado==='error'){ toast('No se pudo consultar la nómina del operador'); return null; }
   if(op.estado==='no'){ toast('La nómina del operador no está en el padrón de RRHH'); return null; }
   if(op.estado==='baja'){ toast('El operador está dado de baja en RRHH'); return null; }
+  // SPEC-033: supervisor obligatorio y válido
+  if(!$('f-nom-sup').value.trim()){ toast('Escribe la nómina del supervisor'); $('f-nom-sup').focus(); return null; }
+  const sup = await fBuscarSupervisor();
+  if(!sup || sup.estado==='error'){ toast('No se pudo consultar la nómina del supervisor'); return null; }
+  if(sup.estado==='no'){ toast('La nómina del supervisor no está en el padrón de RRHH'); return null; }
+  if(sup.estado==='baja'){ toast('El supervisor está dado de baja en RRHH'); return null; }
   const info = await buscarEtiqueta(true);
   const enGaleria = info.encontrada===true ? {etiquetaNombre: info.nombre, etiquetaCliente: info.cliente, etiquetaEnGaleria: true}
                   : info.encontrada===false ? {etiquetaEnGaleria: false} : {};
@@ -1643,6 +1658,7 @@ async function validarComunes(){
     turno: turnoDe(ahora), maquina: $('f-maquina').value, etiqueta: info.clave, ...enGaleria,
     fecha: fechaLocal(ahora), hora: horaLocal(ahora), ts: ahora.getTime(),
     operadorNomina: op.nomina, operadorNombre: op.nombre,
+    supervisorNomina: sup.nomina, supervisorNombre: sup.nombre,          // SPEC-033
     inspectorNomina: sesion.nomina, inspectorNombre: sesion.nombre
   };
 }
@@ -1680,6 +1696,7 @@ async function registrarArranque(){
       etiquetaNombre:rec.etiquetaNombre, etiquetaCliente:rec.etiquetaCliente, arranqueId:aKey,
       inicioTs:rec.ts, fecha:rec.fecha, hora:rec.hora, liberoNomina:sesion.nomina, liberoNombre:sesion.nombre,
       operadorNomina:rec.operadorNomina, operadorNombre:rec.operadorNombre,
+      supervisorNomina:rec.supervisorNomina, supervisorNombre:rec.supervisorNombre,      // SPEC-033
       estado:'activa', revisiones:0, masters:0});
   }
   upd['arranques/'+aKey] = rec;
@@ -1765,6 +1782,7 @@ function guardarInspeccion(base, extra){
     upd[r+'ultimaTs'] = base.ts; upd[r+'ultimaFecha'] = base.fecha; upd[r+'ultimaHora'] = base.hora;
     upd[r+'ultimoResultado'] = base.resultado;
     upd[r+'ultimoOperadorNomina'] = base.operadorNomina; upd[r+'ultimoOperadorNombre'] = base.operadorNombre;
+    upd[r+'ultimoSupervisorNomina'] = base.supervisorNomina||null; upd[r+'ultimoSupervisorNombre'] = base.supervisorNombre||null;   // SPEC-033
     if(base.master) upd[r+'masters'] = Math.max(+(c && c.masters)||0, base.master);
   }
   return db.ref('cal').update(upd).then(()=>k);
@@ -1812,6 +1830,7 @@ function nuevoArranque(){
   ['f-op','f-etiqueta','f-master'].forEach(id=>{ const e = $(id); e.value = ''; e.readOnly = false; e.classList.remove('derivado-m'); e.tabIndex = 0; });
   etiquetaEscrita();
   $('f-nom-ope').value = ''; fOperadorEscrito();
+  $('f-nom-sup').value = ''; fSupervisorEscrito();                              // SPEC-033
   $('f-hora').innerHTML = '<span style="margin:0">Se registra al terminar</span>';
   estArr.req = {}; estArr.pts = {}; estArr.area = null; estArr.formato = ''; estSeg.pts = {};
   $('a-coment').value = ''; $('a-hecho').innerHTML = '';
@@ -2177,6 +2196,34 @@ async function fBuscarOperador(){
   return fOperador;
 }
 
+// SPEC-033: el supervisor, del padrón de RRHH, igual que el operador.
+let fSupervisor = null, fSupTimer = null;
+function fSupervisorEscrito(){
+  fSupervisor = null; fijarDerivado('f-nombre-sup', ''); $('f-aviso-sup').innerHTML = '';
+  clearTimeout(fSupTimer);
+  if($('f-nom-sup').value.trim()) fSupTimer = setTimeout(fBuscarSupervisor, 450);
+}
+async function fBuscarSupervisor(){
+  clearTimeout(fSupTimer);
+  const n = $('f-nom-sup').value.trim();
+  if(!n){ fSupervisor = null; return null; }
+  if(fSupervisor && fSupervisor.nomina===n) return fSupervisor;
+  let p, estado;
+  if(/[\/]/.test(n)){ p = null; estado = 'no'; }
+  else {
+    try{ p = await personaDeSuite(n); estado = !p ? 'no' : (p.estatus==='ACTIVO' ? 'ok' : 'baja'); }
+    catch(e){ console.error('Padrón:', e); estado = 'error'; }
+  }
+  if($('f-nom-sup').value.trim() !== n) return null;
+  fSupervisor = {nomina:n, nombre: p ? p.nombre : '', estado};
+  fijarDerivado('f-nombre-sup', fSupervisor.nombre);
+  $('f-aviso-sup').innerHTML =
+      estado==='no'    ? `<div class="r-aviso r-mal">La nómina ${esc(n)} no está en el padrón de RRHH.</div>`
+    : estado==='baja'  ? `<div class="r-aviso r-mal">Está dado de baja en RRHH.</div>`
+    : estado==='error' ? `<div class="r-aviso r-mal">No se pudo consultar el padrón. Revisa la conexión.</div>` : '';
+  return fSupervisor;
+}
+
 async function resolver(pasa){
   // SPEC-028: en el seguimiento se revisan corrida, master y puntos del producto antes que lo demás.
   const seg = $('f-etapa').value!=='arranque' ? datosSeguimiento(pasa) : {};
@@ -2315,6 +2362,7 @@ const I_COLUMNAS = [
   {t:'Metros afectados',   v:h=>h.metros!=null && h.metros!=='' ? +h.metros : null, w:12, num:true},
   {t:'Observaciones',      v:h=>h.obs,               w:36, largo:true},
   {t:'Operador',           v:h=>h.operadorNombre ? `${h.operadorNombre} (${h.operadorNomina})` : '', w:32},   // SPEC-027
+  {t:'Supervisor',         v:h=>h.supervisorNombre ? `${h.supervisorNombre} (${h.supervisorNomina})` : '', w:32},   // SPEC-033
   {t:'Auditor',            v:h=>h.inspectorNombre ? `${h.inspectorNombre} (${h.inspectorNomina})` : '', w:32},
   {t:'Cerró',              v:h=>h.cerradoPorNombre ? `${h.cerradoPorNombre} (${h.cerradoPorNomina})` : '', w:32},
   {t:'Fecha de cierre',    v:h=>h.fechaCierre,       w:12}
@@ -2338,13 +2386,13 @@ function pintarAcciones(){
   // SPEC-002: quien detecta no cierra. Solo supervisor y admin pueden cerrar.
   // Se cumple por papel, no por persona: un admin que inspeccionó puede cerrar
   // su propio hallazgo (pendiente en SPECS.md).
-  const puedeCerrar = sesion.rol==='SUPERVISOR' || sesion.rol==='ADMIN';
+  // SPEC-033: el supervisor de producción solo atiende las que le corresponden.
   const fmt = v => v==null ? '' : (typeof v==='number' ? v.toLocaleString('es-MX') : String(v));
   const cuerpo = list.map((h,i)=>{
     const cerrada = h.estado==='cerrada';
     const correccion = cerrada ? esc(h.correccion||'')
-      : puedeCerrar ? `<span class="a-vacio">Pendiente</span><button class="r-acc" onclick="abrirCierre('${esc(h._id)}')">Atender y cerrar</button>`
-      : '<span class="a-vacio">Pendiente de que un supervisor la atienda</span>';
+      : puedeCerrarHallazgo(h) ? `<span class="a-vacio">Pendiente</span><button class="r-acc" onclick="abrirCierre('${esc(h._id)}')">Atender y cerrar</button>`
+      : `<span class="a-vacio">${h.supervisorNombre ? 'Le corresponde a '+esc(h.supervisorNombre) : 'Pendiente de que un supervisor la atienda'}</span>`;
     return `<tr${i%2?' class="f-alt"':''}>
       <td class="fija">${esc(h.fecha||'')}</td>
       <td><span class="pill ${cerrada?'p-green':'p-red'}">${cerrada?'cerrada':'abierta'}</span></td>
@@ -2387,8 +2435,11 @@ function exportarAccionesInspeccion(){
   XLSX.writeFile(wb, mes ? `Acciones_Inspeccion_Calidad_${mes}.xlsx` : `Acciones_Inspeccion_Calidad_historico_${fechaLocal()}.xlsx`);
 }
 
+// SPEC-033: el administrador atiende todas; el supervisor, las de su nómina.
+const puedeCerrarHallazgo = h => sesion.rol==='ADMIN' ||
+  (sesion.rol==='SUPERVISOR' && !!h && String(h.supervisorNomina||'')===String(sesion.nomina));
 function abrirCierre(id){
-  const h = DB.hallazgos.find(x=>x._id===id); if(!h) return;
+  const h = DB.hallazgos.find(x=>x._id===id); if(!h || !puedeCerrarHallazgo(h)) return;
   const c = document.createElement('div');
   c.className='modal'; c.id='modal-cierre';
   c.innerHTML = `<div class="modal-box">
@@ -2412,6 +2463,7 @@ function abrirCierre(id){
 }
 
 function confirmarCierre(id){
+  if(!puedeCerrarHallazgo(DB.hallazgos.find(x=>x._id===id))) return;
   const txt = $('c-texto').value.trim();
   if(!txt){ toast('Describe qué se corrigió'); return; }
   db.ref('cal/hallazgos/'+id).update({
@@ -2709,6 +2761,7 @@ function prepararMerma(){
   escucharFolios();                                              // SPEC-026
   $('m-carga').classList.toggle('hide', sesion.rol!=='ADMIN');   // SPEC-018
   $('m-borrados').classList.toggle('hide', sesion.rol!=='ADMIN'); // SPEC-030
+  $('m-registro').classList.toggle('hide', sesion.rol==='SUPERVISOR');   // SPEC-033: producción no registra rechazos
   if(sesion.rol==='ADMIN') leerBorrados();
   pintarFuenteMerma();
   if(!$('r-maquina').options.length){
@@ -3083,7 +3136,7 @@ function repintarVista(v){ const u = VISTAS[v].ultima; if(u) pintarRechazos(u.li
 function pintarRechazos(lista, mes, vista){
   const V = VISTAS[vista||'merma'], enAcciones = !!V.acciones;
   V.ultima = {lista, mes};
-  const esAdmin = sesion.rol==='ADMIN' && !enAcciones, puedeAcc = enAcciones && puedeRegistrarAccion();
+  const esAdmin = sesion.rol==='ADMIN' && !enAcciones;
   const borraAcc = sesion.rol==='ADMIN' && enAcciones;         // SPEC-029
   lista.forEach(r=>{ if(r._id) rTablaPorId[r._id] = r; });
   lista = lista.slice().sort(ordenRechazos);
@@ -3132,7 +3185,7 @@ function pintarRechazos(lista, mes, vista){
             `<td${rs} class="r-acc-td"><button class="r-acc r-acc-borrar" onclick="pedirBorrarRechazo('${esc(r._id)}')">Borrar</button></td>`
           : '';
         // SPEC-023: Recuperado y Acción, por defecto, después de Folio.
-        const btn = t => puedeAcc && idx>=0
+        const btn = t => enAcciones && puedeRegistrarAccion(r) && idx>=0
           ? `<button class="r-acc" onclick="registrarAccionMerma('${esc(r._id)}',${idx})">${t}</button>` : '';
         const tieneAlgo = d.accion || d.recuperadoMetros!=null;
         const celdasAcc = c.t==='Folio' && enAcciones
@@ -4462,7 +4515,9 @@ async function borrarEtiqueta(k){
    La tabla de rechazos de Merma, en la pestaña Acciones, con Recuperado y
    Acción por defecto. Lo registran SUPERVISOR y ADMIN. */
 const CAMPOS_ACCION = ['recuperadoEtiquetas','recuperadoMetros','accion','accionPorNomina','accionPorNombre','accionEn'];
-const puedeRegistrarAccion = () => sesion.rol==='SUPERVISOR' || sesion.rol==='ADMIN';
+// SPEC-033: el administrador en todos los folios; el supervisor, en los de su nómina.
+const puedeRegistrarAccion = r => sesion.rol==='ADMIN' ||
+  (sesion.rol==='SUPERVISOR' && !!r && String(r.supervisorNomina||'')===String(sesion.nomina));
 
 // Columnas extra del Excel de Acciones de merma.
 const R_COL_ACCIONES = [
@@ -4488,8 +4543,7 @@ function prepararAcciones(){
 }
 
 function registrarAccionMerma(id, idx){
-  if(!puedeRegistrarAccion()) return;
-  const r = rTablaPorId[id]; if(!r) return;
+  const r = rTablaPorId[id]; if(!r || !puedeRegistrarAccion(r)) return;
   const d = defectosDe(r)[idx]; if(!d) return;
   const n = v => Number(v||0).toLocaleString('es-MX', {maximumFractionDigits:2});
   const conEtq = d.etiquetas>0;
@@ -4538,7 +4592,7 @@ function calcularRecuperado(id, idx){
 }
 
 async function guardarAccionMerma(id, idx){
-  const r = rTablaPorId[id]; if(!r || !puedeRegistrarAccion()) return;
+  const r = rTablaPorId[id]; if(!r || !puedeRegistrarAccion(r)) return;
   const defs = defectosDe(r).map(x=>({...x})), d = defs[idx]; if(!d) return;
   const rec = recuperadoDe(d, $('ac-rec').value), accion = $('ac-accion').value.trim();
   if(rec.error) return void($('ac-err').textContent = rec.error);

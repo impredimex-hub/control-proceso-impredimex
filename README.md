@@ -4,7 +4,7 @@ Inspección de calidad en línea: foco por máquina, hallazgos con causa y
 acciones correctivas que se cierran.
 
 **Dirección:** https://impredimex-hub.github.io/control-proceso-impredimex/
-**Versión vigente:** 1.30.0 (ver [`CHANGELOG.md`](./CHANGELOG.md))
+**Versión vigente:** 1.31.0 (ver [`CHANGELOG.md`](./CHANGELOG.md))
 **Estado:** reconstruida y publicada; varias especificaciones están parciales
 (ver la tabla de estado en [`SPECS.md`](./SPECS.md))
 
@@ -65,7 +65,7 @@ Para que alguien pueda entrar se necesitan tres cosas en el proyecto
 
 1. Estar en la colección `colaboradores` con `estatus: "ACTIVO"`
 2. Tener `calidad` en su lista `apps`, y su papel en `roles.calidad`
-   (`INSPECTOR`, `SUPERVISOR` o `ADMIN`, en mayúsculas). Sin papel entra como
+   (`INSPECTOR`, `SUPERVISOR` —supervisor de producción, SPEC-033— o `ADMIN`, en mayúsculas). Sin papel entra como
    `INSPECTOR`
 3. Tener cuenta en Firebase Authentication con el identificador
    `<nómina>@impredimex.local`

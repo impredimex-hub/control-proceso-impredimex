@@ -11,6 +11,27 @@ historial del repositorio y de `SPECS.md`.
 
 ---
 
+## [1.31.0] — 2026-12-01
+
+### Cambiado
+
+- **Perfil Supervisor = supervisor de producción** (SPEC-033):
+  - ya **no registra rechazos** en Merma (no ve el formulario; sí la tabla);
+  - **ve todas las acciones, pero solo atiende las suyas**: «Atender y cerrar»
+    en los hallazgos de su nómina y «Registrar / Cambiar» en los folios de
+    merma de su nómina. En las demás se lee a quién le corresponden.
+- El administrador sigue atendiendo todas.
+
+### Agregado
+
+- **Nómina supervisor** en Datos de la inspección, obligatoria, con el nombre
+  automático del padrón. Se guarda en inspección, arranque, hallazgo y corrida,
+  y se propone al volver a una corrida.
+- Columna **Supervisor** en Acciones de la inspección y su Excel.
+- Caché del service worker a `calidad-v1.31.0`.
+
+---
+
 ## [1.30.0] — 2026-12-01
 
 ### Agregado

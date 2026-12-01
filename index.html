@@ -292,6 +292,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--navy-mid)}
 .corr-info{font-size:12.5px;line-height:1.55;color:var(--text2)}
 .corr-info b{color:var(--navy-dark)}
 .e-tabla td{white-space:normal}
+.r-mas{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:12.5px;color:var(--text2)}
+.r-mas .btn{width:auto;display:inline-block;padding:8px 16px;margin:0}
 /* ── Historial por corrida (SPEC-014, v1.27.0) ── */
 .hi-tabla tr.hi-grupo td{background:var(--navy-light);color:var(--navy-dark);font-size:12.5px;white-space:normal;
   border-top:2px solid var(--navy);padding-top:9px;padding-bottom:9px}
@@ -3314,7 +3316,9 @@ const VISTAS = {
   merma:    {mes:'r-mes', lista:'r-lista', cuenta:'r-cuenta', exportar:'r-exportar', refs:[], ultima:null},
   acciones: {mes:'a-mes', lista:'a-lista', cuenta:'a-cuenta', exportar:'a-exportar', refs:[], ultima:null, acciones:true}
 };
-function repintarVista(v){ const u = VISTAS[v].ultima; if(u) pintarRechazos(u.lista, u.mes, v); }
+// Al cambiar un filtro se vuelve a los primeros 100 folios.
+function repintarVista(v){ const u = VISTAS[v].ultima; VISTAS[v].limite = 0; if(u) pintarRechazos(u.lista, u.mes, v); }
+function mostrarMasRechazos(v){ const V = VISTAS[v], u = V.ultima; V.limite = (V.limite||100) + 100; if(u) pintarRechazos(u.lista, u.mes, v); }
 
 function pintarRechazos(lista, mes, vista){
   const V = VISTAS[vista||'merma'], enAcciones = !!V.acciones;
@@ -3357,8 +3361,12 @@ function pintarRechazos(lista, mes, vista){
     cuenta += ` · ${(+recup.toFixed(1)).toLocaleString('es-MX')} m recuperados · ${cuantas(['sin','regresada'])} sin acción · ${cuantas(['porcerrar'])} por cerrar · ${cuantas(['cerrada'])} cerradas`;
   }
   $(V.cuenta).textContent = cuenta;
+  // v1.35.1: se dibujan los primeros V.limite folios; «Mostrar más» agrega otros 100.
+  // Los conteos, filtros y exportaciones usan todos.
+  const PASO = 100; if(!V.limite) V.limite = PASO;
+  const visibles = filas.slice(0, V.limite), faltan = filas.length - visibles.length;
   let cuerpo = '';
-  filas.forEach(({r, defs: defsF},i)=>{
+  visibles.forEach(({r, defs: defsF},i)=>{
     const alto = Math.max(defsF.length,1), alt = i%2 ? ' class="f-alt"' : '';
     (defsF.length ? defsF : [{d:{}, idx:-1}]).forEach(({d, idx},j)=>{
       cuerpo += `<tr${alt}>` + R_COLUMNAS.filter(c=>!c.soloExcel).map(c=>{
@@ -3410,7 +3418,9 @@ function pintarRechazos(lista, mes, vista){
       (c.t==='Folio' && enAcciones ? '<th>Recuperado</th><th>Acción</th>' : '')).join('')}${borraAcc ?
       `<th style="text-align:center"><input type="checkbox" class="m-sel" id="m-sel-todos" aria-label="Seleccionar todos"
         onchange="marcarTodos(this)">${filtro==='quitadas' ? 'Regresar' : 'Quitar'}</th>` : ''}</tr></thead>
-    <tbody>${cuerpo}</tbody></table></div>`;
+    <tbody>${cuerpo}</tbody></table></div>` + (faltan > 0 ? `<div class="r-mas">
+      Mostrando ${visibles.length.toLocaleString('es-MX')} de ${filas.length.toLocaleString('es-MX')} folios
+      <button class="btn btn-2 btn-sm" onclick="mostrarMasRechazos('${vista||'merma'}')">Mostrar ${Math.min(PASO, faltan)} más</button></div>` : '');
   if(borraAcc) pintarBarraSel();                            // SPEC-029
   if(enAcciones) pintarSupervisores();                       // SPEC-033: los supervisores de los folios leídos
 }
@@ -3440,6 +3450,7 @@ async function leerTablaRechazos(vista){
   try{ await baseLista; }catch(e){ $(V.lista).innerHTML = '<div class="vacio">Sin acceso a la base.</div>'; return; }
   V.refs.forEach(([q,f])=>q.off('value', f)); V.refs = [];
   const mes = $(V.mes).value, partes = {};
+  V.limite = 0;                                             // otro periodo: desde los primeros 100
   $(V.lista).innerHTML = '<div class="vacio">Cargando…</div>';
   V.completo = false;
   const pintar = () => {
@@ -3450,7 +3461,9 @@ async function leerTablaRechazos(vista){
     pintarRechazos(l, mes, vista);
   };
   const escuchar = (nombre, q) => {
-    const f = s => { const v = s.val()||{}; partes[nombre] = Object.keys(v).map(k=>({_id:k, ...v[k]})); pintar(); };
+    // Se dibuja cuando llegaron las dos partes (antes se dibujaba dos veces al abrir).
+    const f = s => { const v = s.val()||{}; partes[nombre] = Object.keys(v).map(k=>({_id:k, ...v[k]}));
+      if('anteriores' in partes && 'fechados' in partes) pintar(); };
     q.on('value', f, e=>{ $(V.lista).innerHTML = `<div class="vacio">No se pudo leer: ${esc(e.message)}</div>`; });
     V.refs.push([q, f]);
   };

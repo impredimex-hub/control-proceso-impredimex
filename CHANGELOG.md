@@ -11,6 +11,19 @@ historial del repositorio y de `SPECS.md`.
 
 ---
 
+## [1.35.1] — 2026-12-01
+
+### Corregido
+
+- **Merma y Acciones tardaban ~5 s en abrir** en celular, porque la tabla de
+  rechazos dibujaba todos los folios de una vez. Ahora dibuja los primeros 100,
+  con «Mostrar 100 más»; los conteos, filtros y exportaciones usan todos. Abrir
+  la pestaña baja a menos de 1 s, y ~0.35 s al regresar (SPEC-018).
+- La tabla se dibujaba dos veces al abrir; ahora una.
+- Caché del service worker a `calidad-v1.35.1`.
+
+---
+
 ## [1.35.0] — 2026-12-01
 
 ### Cambiado

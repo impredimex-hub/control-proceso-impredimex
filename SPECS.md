@@ -8,7 +8,7 @@ implementar el código.
 
 **Versión objetivo:** 1.0 — reconstrucción desde cero
 **Fecha:** 9 de septiembre de 2026
-**Versión vigente:** 1.35.0 — estados revisados contra el código el 26 de
+**Versión vigente:** 1.35.1 — estados revisados contra el código el 26 de
 noviembre de 2026
 **Metodología:** Spec-Driven Development (SDD)
 
@@ -1170,6 +1170,16 @@ Acciones de la inspección, Corridas terminadas e Inspecciones registradas)
 abren en **Todo el histórico**. En Rechazos registrados y Acciones de merma,
 «Todo el histórico» muestra **todos** los folios; antes eran los 300 más
 recientes.
+
+### Dibujo por partes (v1.35.1)
+Dibujar más de mil folios a la vez hacía que Merma y Acciones tardaran unos
+5 segundos en abrir en un celular, también al regresar a la pestaña. Ahora la
+tabla dibuja los **primeros 100 folios** y debajo dice «Mostrando 100 de N
+folios» con el botón **Mostrar 100 más**. Los conteos, filtros, la selección de
+todos los visibles y las exportaciones usan todos los folios del periodo. Al
+cambiar de periodo o de filtro se vuelve a los primeros 100. La tabla se dibuja
+una sola vez al abrir (antes, dos). Medido con CPU de celular simulada: de
+~5 s a menos de 1 s la primera vez, y ~0.35 s al regresar.
 ---
 
 # SPEC-019 — Editar y borrar un rechazo

@@ -349,10 +349,10 @@ textarea.derivado[readonly]{background:var(--bg);color:var(--navy-dark);font-wei
 .r-acc{border:1px solid var(--line);background:#fff;color:var(--navy);border-radius:7px;
   padding:4px 10px;font-size:11.5px;font-weight:600;cursor:pointer;font-family:inherit}
 .r-acc-borrar{color:var(--red)}
-/* SPEC-029: borrar, discreto: círculo rojo con una B */
-.btn-b{width:22px;height:22px;border-radius:50%;border:none;padding:0;background:var(--red);color:#fff;
-  font:700 11px/22px inherit;font-family:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
-.btn-b:hover{filter:brightness(.9)}
+/* SPEC-029: borrar, discreto: solo una B en rojo (v1.35.3) */
+.btn-b{min-width:24px;height:24px;border:none;padding:0 4px;background:none;color:var(--red);
+  font:700 13px/24px inherit;font-family:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;border-radius:6px}
+.btn-b:hover{background:var(--red-bg)}
 td.td-b{text-align:center;white-space:nowrap}
 td.td-b .m-sel,th .m-sel{width:16px;height:16px;margin:0 6px 0 0;vertical-align:middle;accent-color:var(--red)}
 .gal-tabla.r-tabla td.r-acc-td{text-align:center}
@@ -2001,9 +2001,9 @@ async function pintarCorridasTerminadas(){
                                                : 'Sin corridas terminadas en este periodo';
   const fmt = v => v==null ? '' : typeof v==='number' ? v.toLocaleString('es-MX') : v;
   $('ct-tabla').innerHTML = !CT_LISTA.length ? '' :
-    `<thead><tr>${CT_COLUMNAS.map(c=>`<th class="${c.num?'num':''}">${c.t}</th>`).join('')}</tr></thead><tbody>` +
+    `<thead><tr>${CT_COLUMNAS.map(c=>`<th class="${c.num?'num':''}">${c.t}</th>`).join('')}${sesion.rol==='ADMIN' ? '<th>Borrar</th>' : ''}</tr></thead><tbody>` +
     CT_LISTA.map(c=>`<tr class="corr-fila" onclick="verCorrida('${c._id}')">${CT_COLUMNAS.map(k=>
-      `<td class="${k.num?'num':''}">${esc(fmt(k.v(c)))}</td>`).join('')}</tr>`).join('') + '</tbody>';
+      `<td class="${k.num?'num':''}">${esc(fmt(k.v(c)))}</td>`).join('')}${sesion.rol==='ADMIN' ? `<td class="td-b">${btnBorrar('corrida', c._id)}</td>` : ''}</tr>`).join('') + '</tbody>';   // SPEC-029
 }
 function exportarCorridas(){
   if(!CT_LISTA.length){ toast('No hay corridas que exportar'); return; }
@@ -2146,7 +2146,7 @@ const copiaBorrado = (o, motivo) => ({...sinId(o), borradoPorNomina: sesion.nomi
 // Lo que dice la ventana y lo que se escribe, según el tipo.
 async function planBorrado(tipo, id){
   if(tipo==='corrida'){
-    const c = CORRIDAS.find(x=>x._id===id); if(!c) return null;
+    const c = CORRIDAS.find(x=>x._id===id) || CT_LISTA.find(x=>x._id===id); if(!c) return null;   // activa o terminada
     return {titulo:`Borrar la corrida de ${c.maquina}`,
       detalle:`${conOP(c.op)} · etiqueta ${c.etiqueta} · liberada ${fechaHora(c.fecha, c.hora)} · ${+c.revisiones||0} revisiones`,
       aviso:'Su arranque y sus revisiones de seguimiento se quedan en el historial.',
@@ -2260,7 +2260,11 @@ async function confirmarBorrado(){
     await db.ref('cal').update(u);
     reflejarEnLeido(u);                                      // SPEC-035
     cerrarModal('modal-borrar'); planActual = null; toast(plan.hecho);
-    if(!$('pg-historial').classList.contains('hide')) pintarHistorial();
+    if(!$('pg-historial').classList.contains('hide')){
+      pintarHistorial();
+      // Si se borró una corrida (o un arranque con la suya), se actualiza Corridas terminadas.
+      if(Object.keys(u).some(k=>/^corridas\/[^/]+$/.test(k))) pintarCorridasTerminadas();
+    }
   }catch(e){
     $('b-ok').disabled = false; $('b-err').textContent = 'No se pudo borrar: ' + e.message;
   }

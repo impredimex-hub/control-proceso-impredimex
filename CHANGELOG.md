@@ -11,6 +11,19 @@ historial del repositorio y de `SPECS.md`.
 
 ---
 
+## [1.35.3] — 2026-12-01
+
+### Cambiado
+
+- **Botón de borrar**: la «B» ahora es solo la letra en rojo, sin círculo ni
+  fondo, en todas las tablas (SPEC-029).
+- **Corridas terminadas** (Historial): el administrador ya puede borrarlas con
+  la «B» de la última columna. Pide el motivo y guarda una copia; tocar la «B»
+  no abre el detalle.
+- Caché del service worker a `calidad-v1.35.3`.
+
+---
+
 ## [1.35.2] — 2026-12-01
 
 ### Cambiado

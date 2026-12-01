@@ -8,7 +8,7 @@ implementar el código.
 
 **Versión objetivo:** 1.0 — reconstrucción desde cero
 **Fecha:** 9 de septiembre de 2026
-**Versión vigente:** 1.35.2 — estados revisados contra el código el 26 de
+**Versión vigente:** 1.35.3 — estados revisados contra el código el 26 de
 noviembre de 2026
 **Metodología:** Spec-Driven Development (SDD)
 
@@ -1768,10 +1768,14 @@ registro se borra donde nace: los folios en la pestaña Merma (SPEC-019) y las
 inspecciones con su hallazgo en Historial.
 
 ### Dónde
-Un botón discreto, **un círculo rojo con una «B» blanca**, que solo ve el
+Un botón discreto, **solo la letra «B» en rojo, sin círculo ni fondo** (desde
+la v1.35.3; antes era un círculo rojo con la «B» blanca), que solo ve el
 **administrador**. En las tablas va en la **última columna**:
 - **Corridas activas** (Inspección): borra la corrida. Tocar el botón no abre la
   corrida.
+- **Corridas terminadas** (Historial), desde la v1.35.3: borra la corrida
+  terminada, con el mismo aviso, motivo y copia que una activa. Tocar el botón
+  no abre el detalle de la corrida.
 - **Acciones de la inspección** (Acciones): en un hallazgo **con corrección**
   borra solo la **corrección** y el hallazgo vuelve a quedar **abierto** (así no
   se pierde por error un hallazgo atendido). Desde la v1.35.2, en un hallazgo

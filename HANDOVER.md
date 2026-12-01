@@ -3,7 +3,7 @@
 Lo que necesita saber quien reciba esta aplicación para operarla, corregirla y
 extenderla sin depender de quien la construyó.
 
-**Versión de la aplicación:** 1.34.0
+**Versión de la aplicación:** 1.35.0
 **Última actualización de este documento:** 24 de noviembre de 2026
 **Desarrollo original:** Victor Moreno
 
@@ -244,13 +244,22 @@ Detalles conocidos de la semilla, que no afectan el funcionamiento:
 
 ## Seguridad
 
-**Estado actual** (publicado el 24 de noviembre de 2026; antes eran
-`true`/`true`, abiertas a cualquiera):
+**Estado actual** (permisos publicados el 24 de noviembre de 2026; antes eran
+`true`/`true`, abiertas a cualquiera). Desde la v1.35.0 llevan además
+**índices** (SPEC-035), que hay que publicar con el archivo:
 
 ```json
 { "rules": { ".read": false, ".write": false,
-             "cal": { ".read": "auth != null", ".write": "auth != null" } } }
+             "cal": { ".read": "auth != null", ".write": "auth != null",
+                      "inspecciones": { ".indexOn": ["fecha", "corridaId", "hallazgoId"] },
+                      "arranques": { ".indexOn": ["fecha"] },
+                      "corridas": { ".indexOn": ["estado"] } } } }
 ```
+
+Los índices no cambian quién puede leer o escribir. Sin ellos la app funciona
+igual, pero Firebase descarga el nodo completo para filtrarlo en el teléfono y
+se pierde el ahorro (en la consola del navegador aparece «Using an unspecified
+index»).
 
 Los nodos de la versión anterior, fuera de `cal/`, quedan cerrados para todos.
 Respaldarlos (Datos → ⋮ → Exportar JSON) antes de decidir borrarlos.
@@ -290,6 +299,7 @@ igual a lo publicado.
 |---|---|---|
 | «Tu cuenta no tiene acceso a Control de Procesos» | Falta `calidad` en `apps` | Asignarlo desde RRHH (Directorio → llave) |
 | Entra pero no ve la pestaña Inspección | Tiene papel `SUPERVISOR` | Es lo esperado: el supervisor atiende, no inspecciona |
+| La descarga de Realtime Database (Uso) vuelve a crecer, o en la consola aparece «Using an unspecified index» | No se publicaron los índices de `database.rules.json` (SPEC-035) | Publicar el archivo completo en Realtime Database → Reglas |
 | «Sin acceso a la base. Avisa a sistemas.» | El proveedor Anónimo está deshabilitado en `impredimex-procesos`, o las reglas cambiaron | Revisar Authentication y Reglas del proyecto |
 | El foco dice «Sin historia suficiente» | La máquina no tiene merma ni hallazgos en ningún periodo revisado | Normal para máquinas sin registros; se llena con hallazgos |
 | «Todavía no hay variables asociadas» | La matriz está vacía para esos defectos | Capturarla en la pestaña Matriz (solo Admin) |

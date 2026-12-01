@@ -8,7 +8,7 @@ implementar el código.
 
 **Versión objetivo:** 1.0 — reconstrucción desde cero
 **Fecha:** 9 de septiembre de 2026
-**Versión vigente:** 1.34.0 — estados revisados contra el código el 26 de
+**Versión vigente:** 1.35.0 — estados revisados contra el código el 26 de
 noviembre de 2026
 **Metodología:** Spec-Driven Development (SDD)
 
@@ -66,6 +66,7 @@ se puede ir del documento al código y de regreso.
 | 032 | Condición del defecto y número de master | Implementado |
 | 033 | Supervisor de producción | Implementado |
 | 034 | Cierre por administrador o inspector que detectó | Implementado |
+| 035 | Lecturas bajo demanda (consumo de Firebase) | Implementado — requiere publicar los índices |
 
 ---
 
@@ -793,7 +794,8 @@ misma tabla.
 
 ### Periodo
 Selector de mes (por el inicio de cada grupo) o todo el histórico; por omisión,
-**todo el histórico** (desde la v1.34.0). Los grupos van del más reciente al más antiguo por su última
+**todo el histórico** (desde la v1.34.0), que se carga por meses desde el mes en
+curso con «Cargar <mes>» (SPEC-035). Los grupos van del más reciente al más antiguo por su última
 actividad.
 
 ### Exportar a Excel (v1.29.0)
@@ -808,8 +810,7 @@ función, así que dicen lo mismo. Archivo `Inspecciones_Calidad_<AAAA-MM>.xlsx`
 ### Reglas de negocio
 - La ven los tres papeles.
 - Es de consulta; solo el administrador borra (SPEC-029).
-- Lee los últimos 400 arranques y las últimas 300 corridas (SPEC-028) y todas
-  las inspecciones.
+- Lee por mes, bajo demanda (SPEC-035).
 
 ---
 
@@ -2020,6 +2021,65 @@ atiende no cierra».
   por cerrar y cerradas.
 - El Excel de Acciones de merma agrega **Estado de la acción**, **Cerró**,
   **Fecha de cierre** y **Comentario**.
+
+---
+
+# SPEC-035 — Lecturas bajo demanda (consumo de Firebase)
+
+**Estado:** implementado (v1.35.0).
+
+### Por qué
+En la web, Realtime Database **no guarda copia local**: cada vez que alguien
+abre la app se descarga de nuevo todo lo que la app escucha. Hasta la v1.34
+se escuchaban **todas** las inspecciones desde el inicio, los últimos 400
+arranques y 300 corridas. Con tres meses de datos simulados (≈6,750
+inspecciones) **abrir la app descargaba 11.8 MB**, y crecía todos los días: el
+cupo gratuito de 10 GB al mes se habría rebasado entre el primer y el tercer
+mes de uso. El almacenamiento (1 GB) no es problema: la base crece unos
+5–7 MB al mes.
+
+### Qué se escucha al abrir la app
+- **Hallazgos**, completos: los usa el foco y crecen poco (≈0.5 MB al mes).
+- **Inspecciones de hoy** en adelante (`orderByChild('fecha').startAt(hoy)`).
+- **Arranques de ayer** en adelante: bastan para el número de intento.
+- **Corridas activas** (`orderByChild('estado').equalTo('activa')`).
+- Lo demás, como antes: catálogos, matriz, especificaciones, resumen de merma.
+
+### Qué se lee solo cuando hace falta
+- **Historial**: inspecciones, arranques y corridas **del mes** que se ve. En
+  «Todo el histórico» se carga el **mes en curso** y el botón **«Cargar
+  <mes>»** agrega el anterior, uno a la vez; la cuenta dice «desde <mes>».
+  Lo leído se queda en la sesión: volver a la pestaña no lo descarga otra vez.
+- **Exportar «Todo el histórico»** del Historial lee todo de una vez.
+- **Detalle de una corrida**: sus revisiones (`orderByChild('corridaId')`).
+- **Borrar** un hallazgo o una inspección: la inspección ligada y las
+  revisiones de la corrida se buscan por su liga.
+- **Exportar rechazos** usa lo que la tabla ya tiene leído del mismo periodo.
+- Merma y Acciones piden la misma consulta de rechazos; Firebase la comparte,
+  así que no se descarga dos veces.
+- Lo que la app escribe (borrados, cierres de corrida, arranques) se refleja en
+  lo ya leído para no mostrar datos viejos.
+
+### Índices
+Las consultas por campo necesitan índices en las reglas (`database.rules.json`):
+`inspecciones` por `fecha`, `corridaId` y `hallazgoId`; `arranques` por
+`fecha`; `corridas` por `estado`. Sin ellos la app funciona, pero Firebase baja
+el nodo completo para filtrarlo y se pierde el ahorro.
+
+### Resultado medido (simulador, ≈3 meses de datos)
+| Momento | Antes | Ahora |
+|---|---|---|
+| Abrir la app | 11.8 MB | ≈0.5 MB |
+| Abrir Historial (fin de mes, uso intenso) | 0.5 MB | ≈3.9 MB, una vez por sesión |
+| Cada mes anterior en Historial | — | ≈4.4 MB, solo si se pide |
+| Exportar rechazos | 0.9 MB | 0 (usa lo leído) |
+
+Lo que más pesa ahora es abrir el Historial al final de un mes de uso
+intenso; se paga solo cuando alguien lo abre.
+
+### Cómo vigilarlo
+Firebase → `impredimex-procesos` → Realtime Database → **Uso**: descarga por día
+y almacenamiento. Referencia: el cupo gratuito es 10 GB al mes (≈330 MB al día).
 
 ---
 

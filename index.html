@@ -703,7 +703,7 @@ td.td-b .m-sel,th .m-sel{width:16px;height:16px;margin:0 6px 0 0;vertical-align:
     <div class="card">
       <div class="card-t">Inspecciones registradas</div>
       <div class="gal-acciones" style="margin-top:0">
-        <select id="hi-mes" class="r-mes" aria-label="Periodo" onchange="pintarHistorial()"></select>
+        <select id="hi-mes" class="r-mes" aria-label="Periodo" onchange="prepararHistorial()"></select>
         <span id="hi-cuenta" class="r-cuenta">—</span>
         <button class="btn btn-2 btn-sm" onclick="exportarHistorial()">Exportar a Excel</button>
       </div>
@@ -1062,7 +1062,7 @@ function verPagina(id, btn){
   $('pg-'+id).classList.remove('hide');
   if(btn){ [...$('nav').children].forEach(b=>b.classList.remove('on')); btn.classList.add('on'); }
   if(id==='acciones')  pintarAcciones();
-  if(id==='historial'){ pintarMesesExcel('hi-mes'); pintarHistorial(); pintarMesesExcel('ct-mes'); pintarCorridasTerminadas(); }   // SPEC-014, SPEC-028
+  if(id==='historial'){ pintarMesesExcel('hi-mes'); prepararHistorial(); pintarMesesExcel('ct-mes'); pintarCorridasTerminadas(); }   // SPEC-014, SPEC-028, SPEC-035
   if(id==='tendencia') pintarTendencia();
   if(id==='matriz')    cargarMatriz();
   if(id==='galeria'){  leerGaleria(false); pintarDefectos(); pintarEspecs(); }   // SPEC-028: formatos de arranque
@@ -1106,16 +1106,21 @@ async function conectar(){
     throw e;
   }
   const fallo = ruta => e => { console.error('Lectura de '+ruta+':', e); toast('No se pudo leer '+ruta+': '+e.code); };
-  ['hallazgos','inspecciones'].forEach(k=>{
-    db.ref('cal/'+k).on('value', s=>{
-      const v=s.val()||{};
-      DB[k] = Object.keys(v).map(id=>({_id:id, ...v[id]}));
-      pintarFoco();
-      // SPEC-029: un borrado se ve al momento en la tabla abierta.
-      if(!$('pg-historial').classList.contains('hide')) pintarHistorial();
-      if(!$('pg-acciones').classList.contains('hide')) pintarAcciones();
-    }, fallo('cal/'+k));
-  });
+  // SPEC-035: los hallazgos se escuchan completos (crecen poco y los usa el foco).
+  db.ref('cal/hallazgos').on('value', s=>{
+    const v=s.val()||{};
+    DB.hallazgos = Object.keys(v).map(id=>({_id:id, ...v[id]}));
+    pintarFoco();
+    // SPEC-029: un borrado se ve al momento en la tabla abierta.
+    if(!$('pg-historial').classList.contains('hide')) pintarHistorial();
+    if(!$('pg-acciones').classList.contains('hide')) pintarAcciones();
+  }, fallo('cal/hallazgos'));
+  // SPEC-035: de las inspecciones solo se escuchan las de hoy en adelante; las
+  // anteriores se leen cuando se necesitan (Historial, detalle de una corrida).
+  db.ref('cal/inspecciones').orderByChild('fecha').startAt(fechaLocal()).on('value', s=>{
+    VIVO.inspecciones = s.val()||{}; recomponer('inspecciones');
+    if(!$('pg-historial').classList.contains('hide')) pintarHistorial();
+  }, fallo('cal/inspecciones'));
   db.ref('cal/matriz').on('value', s=>{ DB.matriz = s.val()||{}; pintarFoco(); }, fallo('cal/matriz'));
   db.ref('cal/merma').on('value', s=>{
     const v = s.val();
@@ -1135,14 +1140,14 @@ async function conectar(){
   db.ref('cal/defectosRenombrados').on('value', s=>{
     ALIAS_DEF = s.val() || {}; MERMA_COMBINADA = null; pintarFoco(); pintarTendencia();
   }, fallo('cal/defectosRenombrados'));
-  // SPEC-028: arranques, corridas y especificaciones. Las claves de push van en
-  // orden de creación: las últimas bastan para el historial y las corridas activas.
-  db.ref('cal/arranques').orderByKey().limitToLast(400).on('value', s=>{
-    const v = s.val()||{}; ARRANQUES = Object.keys(v).map(id=>({_id:id, ...v[id]}));
+  // SPEC-028 y SPEC-035: arranques desde ayer (bastan para el número de intento) y
+  // solo las corridas activas. Lo anterior se lee cuando se necesita.
+  db.ref('cal/arranques').orderByChild('fecha').startAt(fechaLocal(new Date(Date.now()-86400000))).on('value', s=>{
+    VIVO.arranques = s.val()||{}; recomponer('arranques');
     if(!$('pg-historial').classList.contains('hide')) pintarHistorial();
   }, fallo('cal/arranques'));
-  db.ref('cal/corridas').orderByKey().limitToLast(300).on('value', s=>{
-    const v = s.val()||{}; CORRIDAS = Object.keys(v).map(id=>({_id:id, ...v[id]}));
+  db.ref('cal/corridas').orderByChild('estado').equalTo('activa').on('value', s=>{
+    VIVO.corridas = s.val()||{}; recomponer('corridas');
     pintarEtapa();
     if(!$('pg-historial').classList.contains('hide')) pintarHistorial();     // SPEC-014: el cierre usa la corrida
   }, fallo('cal/corridas'));
@@ -1155,6 +1160,78 @@ async function conectar(){
     if(RESUMEN===null && !resumenAutoHecho){ resumenAutoHecho = true; recalcularResumen(false); }
     MERMA_COMBINADA = null; pintarFoco(); pintarFuenteMerma();
   }, fallo('cal/mermaResumen'));
+}
+
+/* ═══════════════ LECTURAS BAJO DEMANDA (SPEC-035) ═══════════════
+   En la web, Realtime Database no guarda copia local: cada vez que alguien abre
+   la app se descarga de nuevo todo lo que se escucha. Para que la descarga no
+   crezca con el tiempo, de inspecciones, arranques y corridas solo se escucha lo
+   reciente (VIVO) y lo anterior se lee cuando hace falta (LEIDO), por mes, por
+   corrida o por hallazgo. Las listas que usa la app (DB.inspecciones,
+   ARRANQUES, CORRIDAS) son la unión de las dos. */
+const VIVO  = {inspecciones:{}, arranques:{}, corridas:{}};
+const LEIDO = {inspecciones:{}, arranques:{}, corridas:{}};
+const mesesLeidos = new Set();
+let todoLeido = false;
+function recomponer(tipo){
+  const u = {...LEIDO[tipo], ...VIVO[tipo]};
+  // Una corrida que se leyó activa y ya no está entre las activas se cerró o se borró:
+  // no puede seguir contando como activa.
+  if(tipo==='corridas') Object.keys(LEIDO.corridas).forEach(id=>{
+    if(!VIVO.corridas[id] && u[id] && u[id].estado==='activa') delete u[id]; });
+  const lista = Object.keys(u).map(id=>({_id:id, ...u[id]}));
+  if(tipo==='inspecciones') DB.inspecciones = lista;
+  else if(tipo==='arranques') ARRANQUES = lista;
+  else CORRIDAS = lista;
+}
+function guardarLeido(tipo, v){ Object.assign(LEIDO[tipo], v||{}); recomponer(tipo); }
+// Lo que se borra se olvida también de lo leído.
+function olvidar(tipo, id){ delete LEIDO[tipo][id]; recomponer(tipo); }
+const ultimoDia = mes => { const [a,m] = mes.split('-').map(Number); return mes+'-'+String(new Date(a, m, 0).getDate()).padStart(2,'0'); };
+// Un mes del historial: inspecciones y arranques por fecha, corridas por clave (empieza con la fecha).
+async function leerMes(mes){
+  if(todoLeido || mesesLeidos.has(mes)) return;
+  const porFecha = ruta => db.ref(ruta).orderByChild('fecha').startAt(mes+'-01').endAt(ultimoDia(mes)).once('value');
+  const [i, a, c] = await Promise.all([porFecha('cal/inspecciones'), porFecha('cal/arranques'),
+    db.ref('cal/corridas').orderByKey().startAt(mes).endAt(mes+'').once('value')]);
+  guardarLeido('inspecciones', i.val()); guardarLeido('arranques', a.val()); guardarLeido('corridas', c.val());
+  mesesLeidos.add(mes);
+}
+// Todo, de una vez: solo para exportar el histórico completo.
+async function leerTodo(){
+  if(todoLeido) return;
+  const [i, a, c] = await Promise.all(['inspecciones','arranques','corridas'].map(k=>db.ref('cal/'+k).once('value')));
+  guardarLeido('inspecciones', i.val()); guardarLeido('arranques', a.val()); guardarLeido('corridas', c.val());
+  todoLeido = true;
+}
+// Lo que la app escribe en cal/ se refleja en lo leído, para no mostrar datos viejos
+// (las escuchas solo cubren lo reciente). upd: rutas relativas a cal/.
+function reflejarEnLeido(upd){
+  const tocados = new Set();
+  Object.keys(upd).forEach(ruta=>{
+    const [tipo, id, ...resto] = ruta.split('/'), v = upd[ruta];
+    if(!LEIDO[tipo] || !id) return;
+    if(!resto.length){ if(v===null) delete LEIDO[tipo][id]; else if(LEIDO[tipo][id]) LEIDO[tipo][id] = v; tocados.add(tipo); return; }
+    if(v && typeof v==='object' && v['.sv']) return;
+    // Lo que venía de la escucha (p. ej. una corrida activa que se cierra) se guarda en lo leído
+    // para que no desaparezca de la pantalla al salir de la escucha.
+    if(!LEIDO[tipo][id]){ const lista = tipo==='inspecciones' ? DB.inspecciones : tipo==='arranques' ? ARRANQUES : CORRIDAS;
+      const y = lista.find(z=>z._id===id); if(y) LEIDO[tipo][id] = sinId(y); }
+    const x = LEIDO[tipo][id]; if(!x) return;
+    if(v===null) delete x[resto.join('/')]; else x[resto.join('/')] = v;
+    tocados.add(tipo);
+  });
+  tocados.forEach(recomponer);
+}
+async function inspeccionesDeCorrida(id){
+  const v = (await db.ref('cal/inspecciones').orderByChild('corridaId').equalTo(id).once('value')).val() || {};
+  guardarLeido('inspecciones', v);
+  return DB.inspecciones.filter(i=>i.corridaId===id);
+}
+async function corridaPorId(id){
+  const c = CORRIDAS.find(x=>x._id===id); if(c) return c;
+  const v = (await db.ref('cal/corridas/'+id).once('value')).val(); if(!v) return null;
+  guardarLeido('corridas', {[id]: v}); return {_id:id, ...v};
 }
 
 /* ═══════════════ VENTANAS DE TIEMPO (SPEC-004) ═══════════════
@@ -1713,7 +1790,7 @@ async function registrarArranque(){
       estado:'activa', revisiones:0, masters:0});
   }
   upd['arranques/'+aKey] = rec;
-  try{ await db.ref('cal').update(upd); }
+  try{ await db.ref('cal').update(upd); reflejarEnLeido(upd); }       // SPEC-035
   catch(e){ toast('Error: '+e.message); return; }
   mostrarHoraInspeccion(rec.hora);
   if(ev.liberado){
@@ -1875,9 +1952,12 @@ function pedirTerminarCorrida(id){
 }
 function terminarCorrida(id){
   const ahora = new Date();
-  db.ref('cal/corridas/'+id).update({estado:'cerrada', cerradaTs: ahora.getTime(), cerradaFecha: fechaLocal(ahora),
-    cerradaHora: horaLocal(ahora), cerradaPorNomina: sesion.nomina, cerradaPorNombre: sesion.nombre, motivoCierre:'terminada'})
-    .then(()=>{ cerrarModal('modal-corrida'); toast('Corrida terminada'); })
+  const cierre = {estado:'cerrada', cerradaTs: ahora.getTime(), cerradaFecha: fechaLocal(ahora),
+    cerradaHora: horaLocal(ahora), cerradaPorNomina: sesion.nomina, cerradaPorNombre: sesion.nombre, motivoCierre:'terminada'};
+  const antes = CORRIDAS.find(x=>x._id===id);
+  db.ref('cal/corridas/'+id).update(cierre)
+    .then(()=>{ if(antes) guardarLeido('corridas', {[id]: {...sinId(antes), ...cierre}});   // SPEC-035: ya no es activa
+                cerrarModal('modal-corrida'); toast('Corrida terminada'); })
     .catch(e=>toast('Error: '+e.message));
 }
 
@@ -1959,7 +2039,9 @@ async function verCorrida(id){
   let a = null;
   try{ a = c.arranqueId ? (ARRANQUES.find(x=>x._id===c.arranqueId) || (await db.ref('cal/arranques/'+c.arranqueId).once('value')).val()) : null; }
   catch(e){ console.error('Arranque:', e); }
-  const revs = DB.inspecciones.filter(i=>i.corridaId===id).sort((x,y)=>(x.ts||0)-(y.ts||0));
+  // SPEC-035: sus revisiones se leen al abrir el detalle.
+  let revs = [];
+  try{ revs = (await inspeccionesDeCorrida(id)).sort((x,y)=>(x.ts||0)-(y.ts||0)); }catch(e){ console.error('Revisiones:', e); }
   const res = r => r==='cumple' ? 'Cumple' : r==='no' ? '<b class="r-mal">No cumple</b>' : r==='na' ? 'NA' : '—';
   const req = a && a.requisitos ? REQUISITOS_ARRANQUE.map(r=>`${esc(r.t)}: ${a.requisitos[r.id]==='si' ? 'Sí' : '<b class="r-mal">No</b>'}`).join(' · ') : '';
   // La base devuelve las claves en orden alfabético: se acomodan como en la hoja.
@@ -2087,7 +2169,10 @@ async function planBorrado(tipo, id){
   }
   if(tipo==='hallazgo'){
     const h = DB.hallazgos.find(x=>x._id===id); if(!h) return null;
-    const ins = DB.inspecciones.filter(i=>i.hallazgoId===id);
+    // SPEC-035: la inspección que lo originó se busca por su liga, no en memoria.
+    let ins = [];
+    try{ const v = (await db.ref('cal/inspecciones').orderByChild('hallazgoId').equalTo(id).once('value')).val() || {};
+         ins = Object.keys(v).map(k=>({_id:k, ...v[k]})); }catch(e){ console.error('Inspección del hallazgo:', e); }
     return {titulo:'Borrar la acción de la inspección',
       detalle:`${h.fecha||''} · ${h.maquina||''} · ${h.defecto||''}${h.etiqueta ? ' · etiqueta '+h.etiqueta : ''}`,
       aviso:'Deja de contar en el foco. La inspección «no pasa» que la originó se queda.',
@@ -2098,10 +2183,9 @@ async function planBorrado(tipo, id){
   if(tipo==='inspeccion'){
     const i = DB.inspecciones.find(x=>x._id===id); if(!i) return null;
     const h = i.hallazgoId && DB.hallazgos.find(x=>x._id===i.hallazgoId);
-    let c = null;
+    let c = null, revsCorrida = [];
     if(i.corridaId){
-      c = CORRIDAS.find(x=>x._id===i.corridaId) || null;
-      if(!c){ try{ const v = (await db.ref('cal/corridas/'+i.corridaId).once('value')).val(); if(v) c = {_id:i.corridaId, ...v}; }catch(e){} }
+      try{ c = await corridaPorId(i.corridaId); if(c) revsCorrida = await inspeccionesDeCorrida(c._id); }catch(e){ console.error('Corrida:', e); }
     }
     const avisos = [];
     if(h) avisos.push(`También se borra la acción que abrió (${h.defecto||'hallazgo'}).`);
@@ -2115,7 +2199,7 @@ async function planBorrado(tipo, id){
         if(h){ u['hallazgos/'+h._id] = null; u['borrados/hallazgos/'+h._id] = copiaBorrado(h, m); }
         if(c){
           const r = 'corridas/'+c._id+'/';
-          const resto = DB.inspecciones.filter(x=>x.corridaId===c._id && x._id!==id).sort((a,b)=>(a.ts||0)-(b.ts||0));
+          const resto = revsCorrida.filter(x=>x._id!==id).sort((a,b)=>(a.ts||0)-(b.ts||0));
           const ult = resto[resto.length-1];
           u[r+'revisiones'] = resto.length;
           u[r+'masters'] = resto.reduce((mx,x)=>Math.max(mx, +x.master||0), 0);
@@ -2170,8 +2254,11 @@ async function confirmarBorrado(){
   if(motivo.length < 3) return void($('b-err').textContent = 'Escribe el motivo.');
   $('b-ok').disabled = true;
   try{
-    await db.ref('cal').update(plan.upd(motivo));
+    const u = plan.upd(motivo);
+    await db.ref('cal').update(u);
+    reflejarEnLeido(u);                                      // SPEC-035
     cerrarModal('modal-borrar'); planActual = null; toast(plan.hecho);
+    if(!$('pg-historial').classList.contains('hide')) pintarHistorial();
   }catch(e){
     $('b-ok').disabled = false; $('b-err').textContent = 'No se pudo borrar: ' + e.message;
   }
@@ -2608,19 +2695,42 @@ function datosEvento(e){
           res: x.resultado, ok: x.resultado==='pasa', det, ope: x.operadorNombre||'', aud: x.inspectorNombre||''};
 }
 const estadoGrupo = gr => gr.corrida ? (gr.corrida.estado==='activa' ? 'activa' : 'terminada') : '';
-// Los grupos del periodo elegido.
-function gruposDelPeriodo(){
+// SPEC-035: «Todo el histórico» se carga por meses, del más reciente hacia atrás:
+// al abrir, el mes en curso; «Cargar <mes>» agrega el anterior, uno a la vez.
+let histMeses = 1;
+const mesAtras = k => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth()-k);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); };
+const histDesde = () => mesAtras(histMeses-1);
+let histLeyendo = 0;
+async function prepararHistorial(){
+  const mes = $('hi-mes').value, n = ++histLeyendo;
+  const meses = mes ? [mes] : Array.from({length:histMeses}, (_,k)=>mesAtras(k));
+  if(meses.some(m=>!todoLeido && !mesesLeidos.has(m))){
+    $('hi-cuenta').textContent = 'Leyendo…';
+    try{ await Promise.all(meses.map(leerMes)); }
+    catch(e){ console.error('Historial:', e); if(n===histLeyendo) $('hi-cuenta').textContent = 'No se pudo leer: '+(e.code||e.message); return; }
+  }
+  if(n===histLeyendo) pintarHistorial();
+}
+function cargarMesAnterior(){ histMeses++; prepararHistorial(); }
+// Los grupos del periodo elegido. todo: sin el límite de meses cargados (para exportar).
+function gruposDelPeriodo(todo){
   const mes = $('hi-mes') ? $('hi-mes').value : '';
-  const todos = gruposHistorial();
-  return mes ? todos.filter(gr=>fechaLocal(new Date(gr.inicio)).slice(0,7)===mes) : todos;
+  const grupos = gruposHistorial(), mesDe = gr => fechaLocal(new Date(gr.inicio)).slice(0,7);
+  if(mes) return grupos.filter(gr=>mesDe(gr)===mes);
+  return todo ? grupos : grupos.filter(gr=>mesDe(gr)>=histDesde());
 }
 function pintarHistorial(){
   const mes = $('hi-mes') ? $('hi-mes').value : '';
   const grupos = gruposDelPeriodo();
   const n = grupos.reduce((a,gr)=>a+gr.ev.filter(e=>e.tipo!=='cierre').length, 0);
+  // SPEC-035: en «Todo el histórico» se dice desde qué mes se está viendo y se puede ir más atrás.
+  const desde = mes ? '' : ` · desde ${nombreMes(histDesde())}`;
+  const masAtras = mes ? '' : `<div style="text-align:center;margin-top:12px"><button class="btn btn-2 btn-sm" style="display:inline-block;width:auto;padding:8px 16px"
+      onclick="cargarMesAnterior()">Cargar ${nombreMes(mesAtras(histMeses))}</button></div>`;
   if($('hi-cuenta')) $('hi-cuenta').textContent = grupos.length
-    ? `${grupos.length} etiqueta${grupos.length===1?'':'s'} · ${n} registro${n===1?'':'s'}` : '';
-  if(!grupos.length){ $('lista-historial').innerHTML = `<div class="vacio">${mes ? 'Sin inspecciones en '+nombreMes(mes)+'.' : 'Todavía no hay inspecciones.'}</div>`; return; }
+    ? `${grupos.length} etiqueta${grupos.length===1?'':'s'} · ${n} registro${n===1?'':'s'}${desde}` : (mes ? '' : `Sin registros${desde}`);
+  if(!grupos.length){ $('lista-historial').innerHTML = `<div class="vacio">${mes ? 'Sin inspecciones en '+nombreMes(mes)+'.' : 'Sin inspecciones desde '+nombreMes(histDesde())+'.'}</div>${masAtras}`; return; }
   const admin = sesion.rol==='ADMIN', cols = admin ? 8 : 7;
   const pill = (t, ok) => `<span class="pill ${ok===true?'p-green':ok===false?'p-red':'p-navy'}">${esc(t)}</span>`;
   const fila = e => {
@@ -2638,12 +2748,15 @@ function pintarHistorial(){
       return `<tr class="hi-grupo"><td colspan="${cols}"><b>${esc(gr.maquina||'')}</b>${gr.op ? ' · '+esc(conOP(gr.op)) : ''} · etiqueta <b>${esc(gr.etiqueta)}</b>
         ${gr.nombre ? ' · '+esc(gr.nombre) : ''}${gr.cliente ? ' · <span class="hi-cli">'+esc(gr.cliente)+'</span>' : ''} ${estado}</td></tr>` +
         gr.ev.map(fila).join('');
-    }).join('')}</tbody></table></div>`;
+    }).join('')}</tbody></table></div>${masAtras}`;
 }
 // SPEC-014 (v1.29.0): el periodo elegido, una fila por evento; cada fila lleva los
 // datos de su etiqueta para poder filtrar en Excel. Mismo orden que la tabla.
-function exportarHistorial(){
-  const grupos = gruposDelPeriodo();
+async function exportarHistorial(){
+  // SPEC-035: el histórico completo se lee solo al exportarlo.
+  if(!$('hi-mes').value){ toast('Leyendo todo el histórico…');
+    try{ await leerTodo(); }catch(e){ toast('No se pudo leer: '+(e.code||e.message)); return; } }
+  const grupos = gruposDelPeriodo(true);
   if(!grupos.length){ toast('No hay inspecciones que exportar'); return; }
   const cols = [{t:'Máquina', w:9}, {t:'OP', w:10}, {t:'Etiqueta', w:10}, {t:'Nombre de etiqueta', w:40, largo:true},
     {t:'Cliente', w:34, largo:true}, {t:'Corrida', w:11}, {t:'Fecha', w:11}, {t:'Hora', w:7}, {t:'Evento', w:22},
@@ -3328,9 +3441,12 @@ async function leerTablaRechazos(vista){
   V.refs.forEach(([q,f])=>q.off('value', f)); V.refs = [];
   const mes = $(V.mes).value, partes = {};
   $(V.lista).innerHTML = '<div class="vacio">Cargando…</div>';
+  V.completo = false;
   const pintar = () => {
     let l = [].concat(...Object.values(partes));
     if(mes) l = l.filter(r => String(r.fecha||'').slice(0,7) === mes);
+    // SPEC-035: lo leído se guarda para exportar sin volver a descargarlo.
+    V.datos = l; V.datosMes = mes; V.completo = 'anteriores' in partes && 'fechados' in partes;
     pintarRechazos(l, mes, vista);
   };
   const escuchar = (nombre, q) => {
@@ -3351,9 +3467,11 @@ async function exportarRechazos(vista){
   const btn = $(V.exportar), mes = $(V.mes).value;
   btn.disabled = true; btn.textContent = 'Preparando…';
   try{
-    const v = (await db.ref('cal/merma2').once('value')).val() || {};
+    // SPEC-035: si la tabla ya tiene leído ese periodo, se usa; si no, se lee.
+    const leidos = V.completo && V.datosMes===mes ? V.datos
+      : Object.values((await db.ref('cal/merma2').once('value')).val() || {});
     const fq = V.acciones && $('a-filtro').value==='quitadas';     // SPEC-029 (v1.25.0)
-    const lista = Object.values(v)
+    const lista = leidos
       .filter(r => !mes || String(r.fecha||'').slice(0,7) === mes)
       .filter(r => !V.acciones || (fq ? !!r.accionesQuitado : !r.accionesQuitado))
       .filter(r => !V.acciones || pasaSupervisor(r))                  // SPEC-033

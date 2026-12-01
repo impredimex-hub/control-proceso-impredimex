@@ -11,6 +11,28 @@ historial del repositorio y de `SPECS.md`.
 
 ---
 
+## [1.35.0] — 2026-12-01
+
+### Cambiado
+
+- **Lecturas bajo demanda para cuidar el cupo de Firebase** (SPEC-035). Al abrir
+  la app ya no se descargan todas las inspecciones ni los últimos 400 arranques
+  y 300 corridas: solo las inspecciones de hoy, los arranques desde ayer y las
+  corridas activas. En el simulador, con tres meses de datos, abrir la app bajó
+  de 11.8 MB a ≈0.5 MB y deja de crecer con el tiempo.
+- **Historial** lee por mes. En «Todo el histórico» abre con el mes en curso y
+  el botón «Cargar <mes>» agrega el anterior; exportar el histórico lee todo.
+- El detalle de una corrida y los borrados buscan lo que necesitan por su liga.
+- Exportar rechazos usa lo que la tabla ya leyó.
+
+### Requiere
+
+- **Publicar `database.rules.json`** (nuevos índices `.indexOn`). Sin ellos la
+  app funciona, pero no ahorra descarga.
+- Caché del service worker a `calidad-v1.35.0`.
+
+---
+
 ## [1.34.0] — 2026-12-01
 
 ### Cambiado

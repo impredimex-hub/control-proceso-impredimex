@@ -4,7 +4,10 @@
     ".write": false,
     "cal": {
       ".read": "auth != null",
-      ".write": "auth != null"
+      ".write": "auth != null",
+      "inspecciones": { ".indexOn": ["fecha", "corridaId", "hallazgoId"] },
+      "arranques": { ".indexOn": ["fecha"] },
+      "corridas": { ".indexOn": ["estado"] }
     }
   }
 }

@@ -8,7 +8,7 @@ implementar el código.
 
 **Versión objetivo:** 1.0 — reconstrucción desde cero
 **Fecha:** 9 de septiembre de 2026
-**Versión vigente:** 1.35.3 — estados revisados contra el código el 26 de
+**Versión vigente:** 1.36.0 — estados revisados contra el código el 26 de
 noviembre de 2026
 **Metodología:** Spec-Driven Development (SDD)
 
@@ -67,6 +67,7 @@ se puede ir del documento al código y de regreso.
 | 033 | Supervisor de producción | Implementado |
 | 034 | Cierre por administrador o inspector que detectó | Implementado |
 | 035 | Lecturas bajo demanda (consumo de Firebase) | Implementado — requiere publicar los índices |
+| 036 | Verificación en máquina con QR | Implementado (fase 1: opcional) — falta confirmar qué trae el QR del rollo impreso |
 
 ---
 
@@ -2099,6 +2100,105 @@ y almacenamiento. Referencia: el cupo gratuito es 10 GB al mes (≈330 MB al dí
 
 ---
 
+# SPEC-036 — Verificación en máquina con QR
+
+**Estado:** implementado (v1.36.0), fase 1: el escaneo se registra pero no se
+exige. La fase 2 (exigirlo) es un interruptor del administrador.
+
+### Por qué
+Con las hojas, calidad y supervisores llenaban desde su lugar, sin revisar ni
+prevenir. La app por sí sola no lo impide: se puede llenar desde el escritorio.
+Para registrar un arranque o una inspección hay que **estar en la máquina con
+el producto en la mano**, y eso se comprueba con dos escaneos que se cubren uno
+al otro:
+
+1. **QR de la máquina**: prueba que la persona está en la máquina. Su punto
+   débil es que se le puede tomar foto; por eso el administrador lo regenera.
+2. **QR de la etiqueta** (rollo de materia prima montado o rollo impreso):
+   prueba que tiene el producto de esa corrida. Su punto débil es que las
+   etiquetas viajan al almacén; por eso va junto con el de la máquina.
+
+Ninguna medida es infalible: el objetivo es que hacer trampa deje de ser
+costumbre y se vuelva algo deliberado, y que los datos lo dejen ver.
+
+### Máquinas con QR
+FL1, FL2, FL3, FL4, RT5, RT6, RT7, LAM1, PEG1 y PEG2 (`QR_MAQUINAS` en el
+código). En las demás no se escanea ni se exige.
+
+### QR de máquina
+- Contenido: `CAL|<máquina>|<versión>|<clave>`, por ejemplo `CAL|FL4|1|K7Q2M9XA`.
+  No es una liga: si se lee con la cámara del teléfono solo muestra el texto, y
+  así nadie puede guardarlo como favorito para «escanear» desde el escritorio.
+- La clave son 8 caracteres al azar. Se guarda en
+  `cal/config/qrMaquinas/<máquina>`: `clave`, `version`, `ts`, quién la generó.
+- **Galería → QR de máquinas** (solo administrador): generar, **regenerar**
+  (una máquina o todas) e **imprimir la hoja**. Al regenerar sube la versión y
+  el QR impreso anterior, y cualquier foto de él, **deja de servir** en ese
+  momento: hay que imprimir y pegar el nuevo. Conviene regenerar sin aviso de
+  vez en cuando.
+- La hoja de impresión lleva por máquina el QR grande, la máquina, el área, la
+  versión y la fecha.
+
+### QR de etiqueta
+- Las etiquetas de rollo (materia prima e impreso) traen un QR con el **lote
+  de producción**: 11 dígitos, los 5 primeros son el **número de etiqueta** y
+  los 6 últimos la fecha de impresión. Ejemplo de materia prima:
+  `AM30029261210…` → lote `30029261210` → etiqueta `30029`.
+- La app toma el **primer grupo de 11 o más dígitos** del QR y de ahí los 11
+  primeros como lote.
+- El número de **rollo master** (NRM) todavía no se usa: falta confirmar si
+  viene en el QR del rollo impreso. La app guarda el texto leído (hasta 120
+  caracteres) para revisarlo.
+
+### Cómo se escanea
+- En **Datos de la inspección** hay un botón **Escanear QR** y dos indicadores:
+  máquina y etiqueta (verificada, pendiente, vencida o que no coincide).
+- Un solo lector para los dos códigos, en cualquier orden; la cámara se queda
+  abierta hasta leer los dos o hasta tocar **Listo**. Muestra el texto leído.
+- **Máquina**: si la clave y la versión son las vigentes, elige la máquina; en
+  el seguimiento, si la máquina tiene corrida activa, entra a ella (como tocar
+  su fila). Un QR con versión anterior se rechaza: «ya se regeneró».
+- **Etiqueta**: si el campo de etiqueta está vacío, lo llena. Si ya tiene una
+  (la de la corrida o la escrita) y **no coincide**, la app lo dice y no la da
+  por buena; en el arranque eso puede ser material equivocado montado.
+- La verificación **vale 15 minutos** y es de **un registro**: al grabar el
+  arranque o la inspección se limpia y el siguiente se escanea de nuevo.
+- Lector: en Android con Chrome, el del propio navegador (`BarcodeDetector`);
+  donde no existe (iPhone), la librería `barcode-detector` (ZXing), que se
+  descarga de jsDelivr la primera vez que se abre el lector.
+
+### Qué se guarda
+En el arranque y en la inspección de una máquina con QR:
+- `qrEstado`: `completo` (máquina y etiqueta), `maquina`, `etiqueta`, `sin` o
+  `excepcion`.
+- `qr.maquina`: versión y hora del escaneo; `qr.etiqueta`: lote, hora y texto
+  leído.
+- `qrExcepcion`: el motivo, cuando se registró sin escaneo con la fase 2
+  activa.
+
+**Historial** muestra la columna **Verificación** y la lleva a su Excel. Los
+registros anteriores a la v1.36.0 la dejan vacía.
+
+### Fase 2: exigirlo
+En **Galería → QR de máquinas**, el administrador activa **Exigir el escaneo**
+(`cal/config/qrExigir`). Con eso, en las máquinas con QR, registrar un arranque
+o una inspección sin los dos escaneos abre un aviso con lo que falta:
+**Escanear** o **Registrar sin QR** con un motivo (QR de máquina dañado,
+etiqueta ilegible, el teléfono no escanea, otro). El registro queda como
+`excepcion` con su motivo, a la vista en el Historial. Sin esa salida la
+operación se podría trabar; vigilar cuánto se usa por persona es lo que evita
+que se vuelva el hueco.
+
+### Plan
+1. **Fase 1** (unas dos semanas): imprimir y pegar los QR; el escaneo es
+   opcional. Ver en el Historial quién lo usa y qué falla en piso.
+2. **Fase 2**: activar «Exigir el escaneo».
+3. Después: avisos de patrones (ráfagas de registros en pocos minutos,
+   intervalos idénticos) y, si el QR del rollo impreso trae el NRM, validar
+   también el número de master.
+
+---
+
 # Convenciones del código
 
 - **Ancho de pantalla.** Desde la v1.18.1 todas las pestañas, la barra de
@@ -2119,6 +2219,11 @@ y almacenamiento. Referencia: el cupo gratuito es 10 GB al mes (≈330 MB al dí
 
 # Trabajo pendiente de definir
 
+- **Qué trae el QR del rollo impreso** (SPEC-036): si incluye el número de
+  rollo master (NRM), la verificación puede validar también el master. El lector
+  muestra el texto leído y la inspección lo guarda para revisarlo.
+- **Cuándo pasar a la fase 2** del QR (SPEC-036): después de unas dos semanas
+  de uso opcional.
 - **Defectos quitados del catálogo el 24/11/2026** (ADHESIVO, FALTA DE TINTA,
   LAMINACIÓN, PEGADO): decidir si su historia se suma a otro defecto de la
   lista. Si sí, se renombra cada uno al defecto destino y su historia se une.

@@ -422,6 +422,44 @@ td.td-b .m-sel,th .m-sel{width:16px;height:16px;margin:0 6px 0 0;vertical-align:
   max-height:88vh;overflow-y:auto}
 .modal-t{font-size:16px;font-weight:700;color:var(--navy-dark);margin-bottom:4px}
 
+/* SPEC-036: verificación en máquina con QR */
+.qr-barra{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:2px 0 10px;padding:10px 12px;
+  border:1px solid var(--line);border-radius:10px;background:var(--bg, #F6F8FB)}
+.qr-btn{margin:0;width:auto;flex:0 0 auto}
+.qr-ind{display:flex;flex-direction:column;gap:3px;font-size:12.5px;min-width:0}
+.qr-ind b{display:inline-block;min-width:62px;color:var(--text2);font-weight:600}
+.qr-ok{color:var(--green);font-weight:700}
+.qr-mal{color:var(--red);font-weight:600}
+.qr-pend{color:var(--text2)}
+.qr-nota{font-size:11.5px;color:var(--text2);margin:-4px 0 10px 2px}
+.esc-box{max-width:520px}
+.esc-vista{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:4/3}
+.esc-vista video{width:100%;height:100%;object-fit:cover;display:block}
+.esc-marco{position:absolute;inset:18% 22%;border:3px solid rgba(255,255,255,.85);border-radius:12px;pointer-events:none}
+.esc-estado{margin-top:10px;font-size:13px;font-weight:600;color:var(--navy-dark)}
+.esc-estado.esc-mal{color:var(--red)}
+.esc-ind{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}
+.esc-leido{margin-top:6px;font-size:11px;color:var(--text2);word-break:break-all}
+.qr-exigir{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-weight:600}
+.qr-exigir input{width:auto}
+.qr-hoja{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.qr-tarjeta{border:2px solid var(--navy-dark);border-radius:12px;padding:14px;text-align:center;break-inside:avoid}
+.qr-maq{font-size:34px;font-weight:800;color:var(--navy-dark);line-height:1}
+.qr-area{font-size:12px;color:var(--text2);margin:4px 0 8px;letter-spacing:.05em}
+.qr-img svg{width:100%;max-width:220px;height:auto}
+.qr-pie{font-size:11px;color:var(--text2);margin-top:6px;line-height:1.4}
+@media print{
+  body.imprimiendo-qr > *:not(#modal-qr-hoja){display:none !important}
+  body.imprimiendo-qr{background:#fff}
+  body.imprimiendo-qr #modal-qr-hoja{position:static;background:none;padding:0;display:block}
+  body.imprimiendo-qr #modal-qr-hoja .modal-box{max-width:none;max-height:none;overflow:visible;padding:0;box-shadow:none}
+  body.imprimiendo-qr .qr-hoja-barra{display:none}
+  body.imprimiendo-qr .qr-hoja{grid-template-columns:repeat(2,1fr);gap:1cm}
+  body.imprimiendo-qr .qr-tarjeta{padding:.6cm}
+  body.imprimiendo-qr .qr-img svg{max-width:7cm}
+  body.imprimiendo-qr .qr-maq{font-size:40pt}
+}
+
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;background:var(--navy-dark);
   color:#fff;padding:11px 18px;border-radius:9px;font-size:13px;z-index:200;max-width:88%}
 </style>
@@ -529,6 +567,7 @@ td.td-b .m-sel,th .m-sel{width:16px;height:16px;margin:0 6px 0 0;vertical-align:
 
     <div class="card">
       <div class="card-t">Datos de la inspección</div>
+      <div id="f-verif"></div>   <!-- SPEC-036: escaneo del QR de máquina y de etiqueta -->
       <div class="row">
         <div><label>Etapa</label>
           <select id="f-etapa" onchange="cambiandoMaquina=false; pintarEtapa()">
@@ -765,6 +804,11 @@ td.td-b .m-sel,th .m-sel{width:16px;height:16px;margin:0 6px 0 0;vertical-align:
         <span id="e-nota" class="r-cuenta"></span>
       </div>
       <div class="gal-tabla-wrap" style="max-height:60vh"><table class="gal-tabla e-tabla" id="e-tabla"></table></div>
+    </div>
+    <!-- SPEC-036: QR de las máquinas (solo administrador) -->
+    <div class="card hide" id="c-qr">
+      <div class="card-t">QR de máquinas</div>
+      <div id="qr-admin"></div>
     </div>
   </section>
 
@@ -1156,6 +1200,13 @@ async function conectar(){
   db.ref('cal/especificaciones').on('value', s=>{
     ESPECS = s.val()||{}; pintarEtapa(); pintarEspecs();
   }, fallo('cal/especificaciones'));
+  // SPEC-036: claves de los QR de máquina y si el escaneo es obligatorio
+  db.ref('cal/config/qrMaquinas').on('value', s=>{
+    QR_CONF = s.val()||{}; pintarQRAdmin(); pintarVerif();
+  }, fallo('cal/config/qrMaquinas'));
+  db.ref('cal/config/qrExigir').on('value', s=>{
+    QR_EXIGIR = s.val()===true; pintarQRAdmin(); pintarVerif();
+  }, fallo('cal/config/qrExigir'));
   // SPEC-018: el resumen de los rechazos. Si no existe, se arma una vez.
   db.ref('cal/mermaResumen').on('value', s=>{
     RESUMEN = s.val();
@@ -1654,6 +1705,7 @@ function pintarEtapa(){
   fijarCorrida(arr ? null : corridaActiva($('f-maquina').value));
   if(arr){ $('f-terminar').innerHTML = ''; pintarArranque(); } else pintarSeguimiento();
   pintarCorridasActivas();
+  pintarVerif();                                                     // SPEC-036
 }
 function pintarPuntos(){            // cuando cambia la etiqueta: cambian los estándares de la galería
   if(!$('f-maquina').value) return;
@@ -1767,10 +1819,11 @@ async function registrarArranque(){
     toast(`Falta contestar: ${ev.faltan[0].t}${ev.faltan.length>1 ? ' y '+(ev.faltan.length-1)+' más' : ''}`); return;
   }
   const comun = await validarComunes(); if(!comun) return;
+  const qr = await exigirQR(); if(!qr) return;                       // SPEC-036
   const puntos = {};
   f.puntos.forEach(p=>{ const st = estArr.pts[p.id] || {}; puntos[p.id] = puntoGuardado(p, st, resultadoPunto(p, st)); });
   const intento = 1 + ARRANQUES.filter(a=>a.maquina===maq && a.op===op && a.etiqueta===comun.etiqueta).length;
-  const rec = {...comun, etapa:'arranque', area:f.area, formato:f.nombre, op,
+  const rec = {...comun, ...qr, etapa:'arranque', area:f.area, formato:f.nombre, op,
     requisitos:{...estArr.req}, puntos, areaLibre: estArr.area, comentarios: $('a-coment').value.trim(),
     resultado: ev.liberado ? 'liberado' : 'no liberado', motivos: ev.motivos, intento};
   const aKey = db.ref('cal/arranques').push().key, upd = {};
@@ -1794,6 +1847,7 @@ async function registrarArranque(){
   upd['arranques/'+aKey] = rec;
   try{ await db.ref('cal').update(upd); reflejarEnLeido(upd); }       // SPEC-035
   catch(e){ toast('Error: '+e.message); return; }
+  limpiarVerif();                                                    // SPEC-036: el siguiente se escanea de nuevo
   mostrarHoraInspeccion(rec.hora);
   if(ev.liberado){
     // Liberado: directo al seguimiento a corrida de la corrida que se acaba de abrir.
@@ -1877,7 +1931,7 @@ function guardarInspeccion(base, extra){
     upd[r+'ultimoSupervisorNomina'] = base.supervisorNomina||null; upd[r+'ultimoSupervisorNombre'] = base.supervisorNombre||null;   // SPEC-033
     if(base.master) upd[r+'masters'] = Math.max(+(c && c.masters)||0, base.master);
   }
-  return db.ref('cal').update(upd).then(()=>k);
+  return db.ref('cal').update(upd).then(()=>{ limpiarVerif(); return k; });   // SPEC-036
 }
 function limpiarTrasInspeccion(base){
   estSeg.pts = {};
@@ -1936,6 +1990,309 @@ function irAlArranque(){
 function irACorrida(maq){
   $('f-etapa').value = 'proceso'; $('f-maquina').value = maq; maquinaElegida();
   $('f-etapa').scrollIntoView({block:'center', behavior:'smooth'});
+}
+
+/* ═══════════════ VERIFICACIÓN EN MÁQUINA CON QR (SPEC-036) ═══════════════
+   Dos escaneos que se cubren uno al otro: el QR de la máquina (está ahí) y el de
+   la etiqueta del rollo (tiene el producto de esa corrida en la mano). */
+const QR_MAQUINAS = ['FL1','FL2','FL3','FL4','RT5','RT6','RT7','LAM1','PEG1','PEG2'];
+const QR_VENTANA_MIN = 15;                 // la verificación vale para un registro, dentro de este tiempo
+const QR_LIB = 'https://cdn.jsdelivr.net/npm/barcode-detector@3.2.5/dist/es/ponyfill.js';
+const QR_GEN = 'https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js';
+let QR_CONF = {};                          // cal/config/qrMaquinas: máquina → {clave, version, ts, porNombre}
+let QR_EXIGIR = false;                     // cal/config/qrExigir (fase 2)
+let verifMaq = null;                       // {maquina, version, ts}
+let verifEt = null;                        // {lote, etiqueta, ts, texto}
+let qrErrEt = '';                          // último aviso de la etiqueta escaneada
+
+// `CAL|FL4|3|K7Q2M9XA`: no es una liga, para que nadie la guarde como favorito.
+function leerQRMaquina(t){
+  const m = /^CAL\|([A-Z0-9]+)\|(\d+)\|([A-Z0-9]+)$/.exec(String(t||'').trim());
+  return m ? {maquina:m[1], version:+m[2], clave:m[3]} : null;
+}
+// El lote de producción: 11 dígitos; los 5 primeros son la etiqueta.
+function leerLote(t){ const m = /\d{11,}/.exec(String(t||'')); return m ? m[0].slice(0,11) : null; }
+const textoQRMaquina = (maq, c) => `CAL|${maq}|${c.version}|${c.clave}`;
+
+function estadoVerif(){
+  const maq = $('f-maquina').value, ahora = Date.now();
+  const vigente = v => v && ahora - v.ts <= QR_VENTANA_MIN*60000;
+  const conf = QR_CONF[maq];
+  const m = vigente(verifMaq) && verifMaq.maquina===maq && conf && conf.version===verifMaq.version ? verifMaq : null;
+  const et = claveEtiq($('f-etiqueta').value);
+  const e = vigente(verifEt) && et && verifEt.etiqueta===et ? verifEt : null;
+  return {maq, m, e, aplica: QR_MAQUINAS.includes(maq)};
+}
+
+function pintarVerif(){
+  const caja = $('f-verif'); if(!caja || !sesion) return;
+  const v = estadoVerif(), ahora = Date.now();
+  const vence = x => horaLocal(new Date(x.ts + QR_VENTANA_MIN*60000));
+  let tm, te;
+  if(v.m) tm = `<span class="qr-ok">✓ ${esc(v.m.maquina)}</span> · vence ${vence(v.m)}`;
+  else if(verifMaq && verifMaq.maquina!==v.maq && ahora-verifMaq.ts <= QR_VENTANA_MIN*60000)
+    tm = `<span class="qr-mal">El QR leído es de ${esc(verifMaq.maquina)}</span>`;
+  else if(verifMaq && verifMaq.maquina===v.maq) tm = `<span class="qr-mal">Vencida: escanea otra vez</span>`;
+  else tm = '<span class="qr-pend">Pendiente</span>';
+  if(v.e) te = `<span class="qr-ok">✓ ${esc(v.e.etiqueta)}</span> · lote ${esc(v.e.lote)}`;
+  else if(qrErrEt) te = `<span class="qr-mal">${esc(qrErrEt)}</span>`;
+  else if(verifEt && ahora-verifEt.ts > QR_VENTANA_MIN*60000) te = `<span class="qr-mal">Vencida: escanea otra vez</span>`;
+  else if(verifEt) te = `<span class="qr-mal">La leída es ${esc(verifEt.etiqueta)}, no ${esc(claveEtiq($('f-etiqueta').value)||'—')}</span>`;
+  else te = '<span class="qr-pend">Pendiente</span>';
+  const nota = v.maq && !v.aplica ? `<div class="qr-nota">${esc(v.maq)} no tiene QR: no se verifica.</div>`
+             : QR_EXIGIR ? '<div class="qr-nota">Obligatorio para registrar en esta máquina.</div>' : '';
+  caja.innerHTML = `<div class="qr-barra">
+      <button class="btn btn-2 btn-sm qr-btn" onclick="abrirEscaner()">Escanear QR</button>
+      <div class="qr-ind"><div><b>Máquina</b> ${tm}</div><div><b>Etiqueta</b> ${te}</div></div>
+    </div>${nota}`;
+}
+setInterval(()=>{ if(verifMaq || verifEt) pintarVerif(); }, 30000);
+
+// Lo que se graba en el arranque o la inspección (solo en máquinas con QR).
+function qrDelRegistro(){
+  const v = estadoVerif(); if(!v.aplica) return {};
+  const qr = sinNulos({maquina: v.m ? {version:v.m.version, ts:v.m.ts} : null,
+    etiqueta: v.e ? sinNulos({lote:v.e.lote, ts:v.e.ts, texto:v.e.texto||null}) : null});
+  return {qrEstado: v.m && v.e ? 'completo' : v.m ? 'maquina' : v.e ? 'etiqueta' : 'sin',
+          ...(Object.keys(qr).length ? {qr} : {})};
+}
+function limpiarVerif(){ verifMaq = verifEt = null; qrErrEt = ''; pintarVerif(); }
+
+// Fase 2: con «Exigir el escaneo», sin los dos escaneos se pide escanear o un motivo.
+// Devuelve los campos del QR para el registro, o null si no se registra.
+function exigirQR(){
+  const v = estadoVerif(), base = qrDelRegistro();
+  if(!QR_EXIGIR || !v.aplica || (v.m && v.e)) return Promise.resolve(base);
+  return new Promise(res=>{
+    cerrarModal('modal-qr-falta');
+    const falta = [!v.m && 'el QR de la máquina', !v.e && 'el QR de la etiqueta'].filter(Boolean).join(' y ');
+    const c = document.createElement('div'); c.className='modal'; c.id='modal-qr-falta';
+    c.innerHTML = `<div class="modal-box">
+      <div class="modal-t">Falta verificar en máquina</div>
+      <div style="font-size:12.5px;color:var(--text2);line-height:1.5;margin-bottom:10px">Para registrar en ${esc(v.maq)} hay que escanear ${falta}.</div>
+      <button class="btn" style="margin:0 0 14px" id="qf-escanear">Escanear</button>
+      <div class="aviso aviso-amber" style="margin:0">Si no se puede escanear, registra con el motivo. Queda marcado en el Historial.</div>
+      <label>Motivo</label>
+      <select id="qf-motivo"><option value="">— Elige —</option><option>QR de máquina dañado o despegado</option>
+        <option>La etiqueta no se deja leer</option><option>El teléfono no escanea</option><option>Otro</option></select>
+      <input id="qf-coment" maxlength="150" placeholder="Comentario (obligatorio en «Otro»)" autocomplete="off" style="margin-top:8px">
+      <div id="qf-err" style="color:var(--red);font-size:12.5px;margin-top:8px"></div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn btn-2" style="margin:0" id="qf-cancelar">Cancelar</button>
+        <button class="btn" style="margin:0;background:var(--amber)" id="qf-sin">Registrar sin QR</button>
+      </div></div>`;
+    document.body.appendChild(c);
+    $('qf-cancelar').onclick = () => { cerrarModal('modal-qr-falta'); res(null); };
+    $('qf-escanear').onclick = () => { cerrarModal('modal-qr-falta'); res(null); abrirEscaner(); };
+    $('qf-sin').onclick = () => {
+      const mo = $('qf-motivo').value, co = $('qf-coment').value.trim();
+      if(!mo){ $('qf-err').textContent = 'Elige el motivo'; return; }
+      if(mo==='Otro' && !co){ $('qf-err').textContent = 'Escribe el comentario'; return; }
+      cerrarModal('modal-qr-falta');
+      res({...base, qrEstado:'excepcion', qrExcepcion: co ? mo+' · '+co : mo});
+    };
+  });
+}
+
+// Un escaneo leído (de la cámara). Devuelve {ok, msg}.
+function procesarLectura(texto){
+  const qm = leerQRMaquina(texto);
+  if(qm){
+    const conf = QR_CONF[qm.maquina];
+    if(!conf) return {ok:false, msg:`El QR de ${qm.maquina} no está dado de alta.`};
+    if(conf.version!==qm.version || conf.clave!==qm.clave)
+      return {ok:false, msg:`Ese QR de ${qm.maquina} ya no sirve: se regeneró. Avisa al administrador.`};
+    verifMaq = {maquina:qm.maquina, version:qm.version, ts:Date.now()};
+    aplicarMaquinaEscaneada(qm.maquina);
+    pintarVerif();
+    return {ok:true, msg:`Máquina ${qm.maquina} verificada.`};
+  }
+  const lote = leerLote(texto);
+  if(!lote) return {ok:false, msg:'No es un QR de máquina ni de etiqueta de rollo (no trae el lote).'};
+  const et = claveEtiq(lote.slice(0,5)), campo = $('f-etiqueta'), actual = claveEtiq(campo.value);
+  if(actual && actual!==et){
+    qrErrEt = `La leída es ${et}; ${corridaFijada ? 'la corrida es de la' : 'la escrita es la'} ${actual}`;
+    verifEt = null; pintarVerif();
+    return {ok:false, msg:`La etiqueta escaneada es la ${et} y ${corridaFijada ? 'la corrida es de la' : 'la escrita es la'} ${actual}. Revisa el material.`};
+  }
+  qrErrEt = '';
+  verifEt = {lote, etiqueta:et, ts:Date.now(), texto:String(texto).slice(0,120)};
+  if(!actual){ campo.value = et; etiquetaEscrita(); buscarEtiqueta(true); }
+  pintarVerif();
+  return {ok:true, msg:`Etiqueta ${et} verificada (lote ${lote}).`};
+}
+function aplicarMaquinaEscaneada(maq){
+  if(!MAQUINAS.some(m=>m.id===maq)) return;
+  const c = corridaActiva(maq);
+  if($('f-etapa').value!=='arranque' && c){
+    if(corridaFijada!==c._id || cambiandoMaquina) irACorrida(maq);
+  } else if($('f-maquina').value!==maq){ $('f-maquina').value = maq; maquinaElegida(); }
+}
+
+/* El lector: el del navegador (Android/Chrome) o, donde no hay, ZXing desde jsDelivr. */
+let detectorProm = null;
+function detectorQR(){
+  return detectorProm = detectorProm || (async()=>{
+    if('BarcodeDetector' in window){
+      try{ const f = await BarcodeDetector.getSupportedFormats();
+           if(f.includes('qr_code')) return new BarcodeDetector({formats:['qr_code']}); }catch(e){}
+    }
+    const m = await import(QR_LIB);
+    return new m.BarcodeDetector({formats:['qr_code']});
+  })().catch(e=>{ detectorProm = null; throw e; });
+}
+let escaner = null;
+async function abrirEscaner(){
+  cerrarEscaner();
+  const c = document.createElement('div'); c.className='modal'; c.id='modal-escaner';
+  c.innerHTML = `<div class="modal-box esc-box">
+    <div class="modal-t">Escanear QR</div>
+    <div style="font-size:12.5px;color:var(--text2);margin-bottom:8px">El de la máquina y el de la etiqueta del rollo, en cualquier orden.</div>
+    <div class="esc-vista"><video id="esc-video" playsinline muted></video><div class="esc-marco"></div></div>
+    <div id="esc-estado" class="esc-estado">Abriendo la cámara…</div>
+    <div id="esc-ind" class="esc-ind"></div>
+    <div id="esc-leido" class="esc-leido"></div>
+    <button class="btn btn-2" style="margin-top:10px" onclick="cerrarEscaner()">Listo</button></div>`;
+  document.body.appendChild(c);
+  const yo = escaner = {activo:true, stream:null, vistos:new Set()};
+  pintarIndEscaner();
+  const estado = (t, mal) => { if(escaner!==yo) return; $('esc-estado').textContent = t; $('esc-estado').classList.toggle('esc-mal', !!mal); };
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ estado('Este navegador no deja usar la cámara.', true); return; }
+  let det;
+  try{ det = await detectorQR(); }
+  catch(e){ console.error('Lector QR:', e); estado('No se pudo cargar el lector de QR. Revisa la conexión.', true); return; }
+  let stream;
+  try{ stream = await navigator.mediaDevices.getUserMedia({audio:false,
+         video:{facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720}}}); }
+  catch(e){ estado(e && e.name==='NotAllowedError' ? 'Sin permiso para la cámara: actívalo en el navegador y vuelve a intentar.'
+                                                   : 'No se pudo abrir la cámara.', true); return; }
+  if(!yo.activo){ stream.getTracks().forEach(t=>t.stop()); return; }
+  yo.stream = stream;
+  const v = $('esc-video'); v.srcObject = stream;
+  try{ await v.play(); }catch(e){}
+  estado('Apunta al QR.');
+  const ciclo = async () => {
+    if(!yo.activo) return;
+    try{
+      if(v.readyState >= 2){
+        const r = await det.detect(v);
+        for(const x of r){ if(yo.activo) manejarLectura(yo, x.rawValue); }
+      }
+    }catch(e){}
+    if(yo.activo) setTimeout(ciclo, 200);
+  };
+  ciclo();
+}
+function manejarLectura(yo, texto){
+  if(!texto || yo.vistos.has(texto)) return;
+  yo.vistos.add(texto);
+  const r = procesarLectura(texto);
+  $('esc-leido').textContent = 'Leído: ' + String(texto).replace(/\s+/g,' ').slice(0,90);
+  $('esc-estado').textContent = r.msg; $('esc-estado').classList.toggle('esc-mal', !r.ok);
+  if(navigator.vibrate) try{ navigator.vibrate(r.ok ? 60 : [60,60,60]); }catch(e){}
+  pintarIndEscaner();
+  const v = estadoVerif();
+  if(r.ok && v.m && v.e) setTimeout(()=>{ if(escaner===yo) cerrarEscaner(); }, 900);
+}
+function pintarIndEscaner(){
+  const caja = $('esc-ind'); if(!caja) return;
+  const v = estadoVerif();
+  caja.innerHTML = `<span class="pill ${v.m?'p-green':'p-navy'}">Máquina ${v.m ? '✓ '+esc(v.m.maquina) : 'pendiente'}</span>
+    <span class="pill ${v.e?'p-green':'p-navy'}">Etiqueta ${v.e ? '✓ '+esc(v.e.etiqueta) : 'pendiente'}</span>`;
+}
+function cerrarEscaner(){
+  if(escaner){ escaner.activo = false; if(escaner.stream) escaner.stream.getTracks().forEach(t=>t.stop()); escaner = null; }
+  cerrarModal('modal-escaner');
+}
+
+/* ── Galería → QR de máquinas (solo administrador) ── */
+function pintarQRAdmin(){
+  const card = $('c-qr'); if(!card || !sesion) return;
+  const admin = sesion.rol==='ADMIN'; card.classList.toggle('hide', !admin); if(!admin) return;
+  const filas = QR_MAQUINAS.map(maq=>{ const c = QR_CONF[maq];
+    return `<tr><td><b>${esc(maq)}</b></td><td>${esc(areaDe(maq)||'—')}</td>
+      <td>${c ? 'versión '+c.version : '<span class="a-vacio">sin generar</span>'}</td>
+      <td>${c ? esc(fechaLocal(new Date(c.ts)).split('-').reverse().join('/'))+(c.porNombre ? ' · '+esc(c.porNombre) : '') : '—'}</td>
+      <td><button class="btn btn-2 btn-sm" style="margin:0;width:auto" onclick="pedirGenerarQR(['${maq}'])">${c ? 'Regenerar' : 'Generar'}</button></td></tr>`; }).join('');
+  const faltan = QR_MAQUINAS.filter(m=>!QR_CONF[m]), hay = QR_MAQUINAS.some(m=>QR_CONF[m]);
+  $('qr-admin').innerHTML = `
+    <div style="font-size:12.5px;color:var(--text2);line-height:1.5;margin-bottom:10px">Cada máquina lleva su QR pegado. Al
+      <b>regenerarlo</b>, el impreso anterior y cualquier foto de él dejan de servir en ese momento: imprime y pega el nuevo.</div>
+    <label class="qr-exigir"><input type="checkbox" id="qr-exigir" ${QR_EXIGIR ? 'checked' : ''} onchange="cambiarExigirQR(this.checked)">
+      Exigir el escaneo para registrar arranques e inspecciones</label>
+    <div class="gal-acciones">
+      ${faltan.length ? `<button class="btn btn-sm" style="width:auto" onclick="pedirGenerarQR(${esc(JSON.stringify(faltan))})">Generar los que faltan (${faltan.length})</button>` : ''}
+      ${hay ? `<button class="btn btn-2 btn-sm" style="width:auto" onclick="pedirGenerarQR(QR_MAQUINAS.filter(m=>QR_CONF[m]))">Regenerar todos</button>
+               <button class="btn btn-2 btn-sm" style="width:auto" id="qr-imprimir" onclick="hojaQR()">Imprimir hoja</button>` : ''}
+    </div>
+    <div class="gal-tabla-wrap"><table class="gal-tabla" id="qr-tabla"><thead><tr><th>Máquina</th><th>Área</th><th>QR</th>
+      <th>Generado</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>`;
+}
+function claveQR(){
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = new Uint8Array(8);
+  crypto.getRandomValues(r); return [...r].map(x=>abc[x % abc.length]).join('');
+}
+function pedirGenerarQR(maqs){
+  if(sesion.rol!=='ADMIN' || !maqs.length) return;
+  const regen = maqs.filter(m=>QR_CONF[m]);
+  if(!regen.length){ generarQR(maqs); return; }
+  cerrarModal('modal-qr-regen');
+  const c = document.createElement('div'); c.className='modal'; c.id='modal-qr-regen';
+  c.innerHTML = `<div class="modal-box">
+    <div class="modal-t">Regenerar ${regen.length===1 ? 'el QR de '+esc(regen[0]) : regen.length+' QR'}</div>
+    <div class="aviso aviso-amber" style="margin:8px 0 0">El QR impreso ${regen.length===1 ? 'de esa máquina deja' : 'de esas máquinas dejan'} de servir
+      en este momento. Imprime ${regen.length===1 ? 'el nuevo y pégalo' : 'los nuevos y pégalos'} antes de que se necesite escanear.</div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn btn-2" style="margin:0" onclick="cerrarModal('modal-qr-regen')">Cancelar</button>
+      <button class="btn" style="margin:0" id="qr-regen-ok">Regenerar</button>
+    </div></div>`;
+  document.body.appendChild(c);
+  $('qr-regen-ok').onclick = () => { cerrarModal('modal-qr-regen'); generarQR(maqs); };
+}
+async function generarQR(maqs){
+  const upd = {}, ts = Date.now();
+  maqs.forEach(m=>{ upd[m] = {clave: claveQR(), version: ((QR_CONF[m] && +QR_CONF[m].version) || 0) + 1, ts,
+    porNomina: sesion.nomina, porNombre: sesion.nombre}; });
+  try{ await db.ref('cal/config/qrMaquinas').update(upd); }
+  catch(e){ toast('Error: '+e.message); return; }
+  Object.assign(QR_CONF, upd); pintarQRAdmin();
+  toast(maqs.length===1 ? `QR de ${maqs[0]} listo: imprímelo` : `${maqs.length} QR listos: imprime la hoja`);
+}
+async function cambiarExigirQR(v){
+  try{ await db.ref('cal/config/qrExigir').set(!!v); QR_EXIGIR = !!v; toast(v ? 'El escaneo ahora es obligatorio' : 'El escaneo vuelve a ser opcional'); }
+  catch(e){ toast('Error: '+e.message); }
+  pintarQRAdmin(); pintarVerif();
+}
+function cargarScript(url){
+  return new Promise((ok, mal)=>{ const s = document.createElement('script'); s.src = url;
+    s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar '+url)); document.head.appendChild(s); });
+}
+async function hojaQR(){
+  const maqs = QR_MAQUINAS.filter(m=>QR_CONF[m]); if(!maqs.length) return;
+  if(typeof qrcode!=='function'){
+    try{ await cargarScript(QR_GEN); }catch(e){ toast('No se pudo cargar el generador de QR. Revisa la conexión.'); return; }
+  }
+  const svg = t => { const q = qrcode(0, 'M'); q.addData(t); q.make(); return q.createSvgTag({cellSize:8, margin:2, scalable:true}); };
+  cerrarModal('modal-qr-hoja');
+  const c = document.createElement('div'); c.className='modal'; c.id='modal-qr-hoja';
+  c.innerHTML = `<div class="modal-box modal-ancho">
+    <div class="qr-hoja-barra"><div class="modal-t">Hoja de QR de máquinas</div>
+      <div class="row" style="margin:8px 0 12px">
+        <button class="btn btn-2" style="margin:0" onclick="cerrarModal('modal-qr-hoja')">Cerrar</button>
+        <button class="btn" style="margin:0" onclick="imprimirHojaQR()">Imprimir</button></div></div>
+    <div class="qr-hoja">${maqs.map(m=>{ const conf = QR_CONF[m]; return `<div class="qr-tarjeta">
+      <div class="qr-maq">${esc(m)}</div><div class="qr-area">${esc(areaDe(m)||'')}</div>
+      <div class="qr-img">${svg(textoQRMaquina(m, conf))}</div>
+      <div class="qr-pie">Calidad · escanéalo desde la app<br>versión ${conf.version} · ${esc(fechaLocal(new Date(conf.ts)).split('-').reverse().join('/'))}</div>
+    </div>`; }).join('')}</div></div>`;
+  document.body.appendChild(c);
+}
+function imprimirHojaQR(){
+  document.body.classList.add('imprimiendo-qr');
+  const fin = () => { document.body.classList.remove('imprimiendo-qr'); window.removeEventListener('afterprint', fin); };
+  window.addEventListener('afterprint', fin);
+  window.print();
+  setTimeout(fin, 1000);
 }
 function pedirTerminarCorrida(id){
   const c = CORRIDAS.find(x=>x._id===id); if(!c) return;
@@ -2337,8 +2694,9 @@ async function resolver(pasa){
   if(!seg) return;
   // SPEC-004, SPEC-016, SPEC-027: etiqueta y operador obligatorios y válidos.
   const comun = await validarComunes(); if(!comun) return;
+  const qr = await exigirQR(); if(!qr) return;                       // SPEC-036
   const base = {
-    ...comun,                                     // turno, fecha y hora de cuando termina (SPEC-016, SPEC-027)
+    ...comun, ...qr,                                     // turno, fecha y hora de cuando termina (SPEC-016, SPEC-027)
     etapa: $('f-etapa').value,                    // SPEC-003
     ...seg,                                       // SPEC-028: op, master, corrida y puntos
     // SPEC-009: copia, no referencia. Quién inspeccionó queda grabado con nombre y
@@ -2700,6 +3058,22 @@ function datosEvento(e){
   return {f, h, evento: x.etapa==='arranque' ? 'Inspección de arranque' : x.master ? 'Seguimiento · master '+x.master : x.corridaId ? 'Seguimiento' : 'Inspección',
           res: x.resultado, ok: x.resultado==='pasa', det, ope: x.operadorNombre||'', aud: x.inspectorNombre||''};
 }
+// SPEC-036: cómo se verificó en máquina (vacío en los registros anteriores a la v1.36.0).
+function textoVerif(x){
+  switch(x.qrEstado){
+    case 'completo': return 'QR máquina y etiqueta';
+    case 'maquina': return 'Solo QR de máquina';
+    case 'etiqueta': return 'Solo QR de etiqueta';
+    case 'sin': return 'Sin QR';
+    case 'excepcion': return 'Sin QR: ' + (x.qrExcepcion||'');
+    default: return '';
+  }
+}
+function verifCelda(x){
+  const t = textoVerif(x||{}); if(!t) return '<span class="a-vacio">—</span>';
+  const cls = x.qrEstado==='completo' ? 'p-green' : (x.qrEstado==='sin' || x.qrEstado==='excepcion') ? 'p-amber' : 'p-navy';
+  return `<span class="pill ${cls}" style="white-space:normal">${esc(t)}</span>`;
+}
 const estadoGrupo = gr => gr.corrida ? (gr.corrida.estado==='activa' ? 'activa' : 'terminada') : '';
 // SPEC-035: «Todo el histórico» se carga por meses, del más reciente hacia atrás:
 // al abrir, el mes en curso; «Cargar <mes>» agrega el anterior, uno a la vez.
@@ -2737,17 +3111,18 @@ function pintarHistorial(){
   if($('hi-cuenta')) $('hi-cuenta').textContent = grupos.length
     ? `${grupos.length} etiqueta${grupos.length===1?'':'s'} · ${n} registro${n===1?'':'s'}${desde}` : (mes ? '' : `Sin registros${desde}`);
   if(!grupos.length){ $('lista-historial').innerHTML = `<div class="vacio">${mes ? 'Sin inspecciones en '+nombreMes(mes)+'.' : 'Sin inspecciones desde '+nombreMes(histDesde())+'.'}</div>${masAtras}`; return; }
-  const admin = sesion.rol==='ADMIN', cols = admin ? 8 : 7;
+  const admin = sesion.rol==='ADMIN', cols = admin ? 9 : 8;
   const pill = (t, ok) => `<span class="pill ${ok===true?'p-green':ok===false?'p-red':'p-navy'}">${esc(t)}</span>`;
   const fila = e => {
     const d = datosEvento(e);
     return `<tr${d.cierre ? ' class="hi-cierre"' : ''}><td>${esc(d.f)}</td><td>${esc(d.h)}</td><td><b>${esc(d.evento)}</b></td><td>${pill(d.res, d.ok)}</td>
       <td class="hi-det">${d.det.length ? d.det.map(esc).join('<br>') : '<span class="a-vacio">—</span>'}</td>
       <td>${d.ope ? esc(d.ope) : '—'}</td><td>${esc(d.aud)}</td>
+      <td class="hi-qr">${d.cierre ? '' : verifCelda(e.x)}</td>
       ${admin ? `<td class="td-b">${d.cierre ? '' : btnBorrar(e.tipo==='arranque' ? 'arranque' : 'inspeccion', e.x._id)}</td>` : ''}</tr>`;
   };
   $('lista-historial').innerHTML = `<div class="gal-tabla-wrap" style="max-height:70vh"><table class="gal-tabla hi-tabla">
-    <thead><tr><th>Fecha</th><th>Hora</th><th>Evento</th><th>Resultado</th><th>Detalle</th><th>Operador</th><th>Auditor</th>${admin ? '<th>Borrar</th>' : ''}</tr></thead>
+    <thead><tr><th>Fecha</th><th>Hora</th><th>Evento</th><th>Resultado</th><th>Detalle</th><th>Operador</th><th>Auditor</th><th>Verificación</th>${admin ? '<th>Borrar</th>' : ''}</tr></thead>
     <tbody>${grupos.map(gr=>{
       const est = estadoGrupo(gr);
       const estado = est ? `<span class="pill ${est==='activa' ? 'p-green' : 'p-navy'}">${est}</span>` : '';
@@ -2766,11 +3141,12 @@ async function exportarHistorial(){
   if(!grupos.length){ toast('No hay inspecciones que exportar'); return; }
   const cols = [{t:'Máquina', w:9}, {t:'OP', w:10}, {t:'Etiqueta', w:10}, {t:'Nombre de etiqueta', w:40, largo:true},
     {t:'Cliente', w:34, largo:true}, {t:'Corrida', w:11}, {t:'Fecha', w:11}, {t:'Hora', w:7}, {t:'Evento', w:22},
-    {t:'Resultado', w:14}, {t:'Detalle', w:48, largo:true}, {t:'Operador', w:30, largo:true}, {t:'Auditor', w:30, largo:true}];
+    {t:'Resultado', w:14}, {t:'Detalle', w:48, largo:true}, {t:'Operador', w:30, largo:true}, {t:'Auditor', w:30, largo:true},
+    {t:'Verificación', w:26, largo:true}];                                                     // SPEC-036
   const filas = [];
   grupos.forEach(gr=>{ gr.ev.forEach(e=>{ const d = datosEvento(e);
     filas.push([gr.maquina||'', gr.op||'', gr.etiqueta||'', gr.nombre||'', gr.cliente||'', estadoGrupo(gr),
-      d.f, d.h, d.evento, d.res, d.det.join(' · '), d.ope, d.aud]); }); });
+      d.f, d.h, d.evento, d.res, d.det.join(' · '), d.ope, d.aud, d.cierre ? '' : textoVerif(e.x||{})]); }); });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, hojaExcel(cols, filas), 'Inspecciones');
   const mes = $('hi-mes').value;
@@ -2875,6 +3251,7 @@ async function etiquetaDeGaleria(k){
 
 function etiquetaEscrita(){
   etiqInfo = null; $('f-etiqueta-info').innerHTML = '';
+  qrErrEt = ''; pintarVerif();                             // SPEC-036
   if(fGal){ fGal = null; pintarPuntos(); }                 // SPEC-028
   clearTimeout(etiqTimer);
   if($('f-etiqueta').value.trim().length >= 5) etiqTimer = setTimeout(()=>buscarEtiqueta(false), 250);
@@ -5050,6 +5427,7 @@ function galFiltradas(){
 function pintarGaleria(){
   const esAdmin = sesion.rol==='ADMIN';
   document.querySelectorAll('.g-admin').forEach(b=>b.classList.toggle('hide', !esAdmin));
+  pintarQRAdmin();                                                   // SPEC-036
   if(!GALERIA) return;
   const total = Object.keys(GALERIA).length, lista = galFiltradas();
   const filtrando = $('g-buscar').value.trim() || $('g-tipo').value;

@@ -11,6 +11,27 @@ historial del repositorio y de `SPECS.md`.
 
 ---
 
+## [1.36.0] — 2026-12-02
+
+### Agregado
+
+- **Verificación en máquina con QR** (SPEC-036), fase 1: el escaneo se registra
+  pero no se exige.
+  - **Escanear QR** en «Datos de la inspección»: un lector para el QR de la
+    máquina y el de la etiqueta del rollo, en cualquier orden. El de la máquina
+    la elige (y entra a su corrida activa); el de la etiqueta llena el número o
+    avisa si no coincide con la corrida. Vale 15 minutos y para un registro.
+  - **Galería → QR de máquinas** (administrador): generar, regenerar e imprimir
+    la hoja de QR de FL1–FL4, RT5–RT7, LAM1, PEG1 y PEG2. Al regenerar, el QR
+    anterior deja de servir.
+  - **Exigir el escaneo** (fase 2), interruptor del administrador: sin los dos
+    escaneos se pide un motivo y queda como excepción.
+  - Arranques e inspecciones guardan `qrEstado` y `qr`; el **Historial** y su
+    Excel tienen la columna **Verificación**.
+- Caché del service worker a `calidad-v1.36.0`.
+
+---
+
 ## [1.35.3] — 2026-12-01
 
 ### Cambiado

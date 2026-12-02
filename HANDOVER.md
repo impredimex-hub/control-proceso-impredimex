@@ -3,7 +3,7 @@
 Lo que necesita saber quien reciba esta aplicación para operarla, corregirla y
 extenderla sin depender de quien la construyó.
 
-**Versión de la aplicación:** 1.35.3
+**Versión de la aplicación:** 1.36.0
 **Última actualización de este documento:** 24 de noviembre de 2026
 **Desarrollo original:** Victor Moreno
 
@@ -33,6 +33,7 @@ Ninguna credencial vive en este repositorio.
 | GitHub `impredimex-hub` | Código y hospedaje (GitHub Pages) de las cinco apps y el portal |
 | Firebase `impredimex-suite` | Inicio de sesión y padrón de personal de toda la suite |
 | Firebase `impredimex-procesos` | Base de datos de esta aplicación |
+| jsDelivr (CDN) | Librerías que se cargan al usarlas: `xlsx-js-style` (Excel), `barcode-detector` con su `zxing-wasm` (lector de QR donde el navegador no trae uno, SPEC-036) y `qrcode-generator` (hoja de QR de máquinas) |
 
 A qué cuenta de Google pertenece hoy `impredimex-procesos` se confirma en el
 plan de traspaso de cuentas que acompaña la entrega de la suite.
@@ -147,13 +148,15 @@ en la SPEC-010.
 
 | Ruta | Quién escribe | Qué guarda |
 |---|---|---|
-| `cal/inspecciones/<id>` | Inspector, Admin | Etapa (`arranque` en registros viejos; `proceso` = seguimiento a corrida), `op`, `master`, `corridaId`, `puntos`, `puntosNoCumple` (SPEC-028), turno, `hora` (SPEC-027), máquina, etiqueta, `supervisorNomina`, `supervisorNombre` (SPEC-033), `operadorNomina`, `operadorNombre`, `etiquetaNombre`, `etiquetaCliente`, `etiquetaEnGaleria`, fecha (local, `AAAA-MM-DD`), `ts`, `inspectorNomina`, `inspectorNombre`, `resultado`, `variables`, `variablesDesviadas` y, si no pasó, `hallazgoId` |
+| `cal/inspecciones/<id>` | Inspector, Admin | Etapa (`arranque` en registros viejos; `proceso` = seguimiento a corrida), `op`, `master`, `corridaId`, `puntos`, `puntosNoCumple` (SPEC-028), turno, `hora` (SPEC-027), máquina, etiqueta, `supervisorNomina`, `supervisorNombre` (SPEC-033), `operadorNomina`, `operadorNombre`, `etiquetaNombre`, `etiquetaCliente`, `etiquetaEnGaleria`, fecha (local, `AAAA-MM-DD`), `ts`, `inspectorNomina`, `inspectorNombre`, `resultado`, `variables`, `variablesDesviadas`, `qrEstado`, `qr`, `qrExcepcion` (SPEC-036) y, si no pasó, `hallazgoId` |
 | `cal/hallazgos/<id>` | Inspector, Admin; atiende el Supervisor cuya nómina trae (`supervisorNomina`, SPEC-033) o Admin; cierra o regresa el inspector que lo detectó o Admin (SPEC-034) | Lo de la inspección más `defecto`, `causa`, `causaDeterminada`, `metros`, `paro`, `obs`, `estado` (`abierta`, `atendida` = por cerrar, `cerrada`; SPEC-034); al atender, `correccion`, `atendidoPorNomina`, `atendidoPorNombre`, `fechaAtencion`, `tsAtencion`; al regresar, `regresada`, `regresoComentario`, `regresoPorNomina`, `regresoPorNombre`, `regresoEn`; `historial` de eventos; al cerrar, `comentarioCierre`, `cerradoPorNomina`, `cerradoPorNombre`, `fechaCierre`, `tsCierre` |
-| `cal/arranques/<id>` | Los tres papeles | Arranque de calidad (SPEC-028): máquina, `area`, `formato`, `op`, etiqueta, operador, supervisor (SPEC-033), auditor, fecha, hora, turno, `requisitos`, `puntos` (`r`, `medida`, `nominal`, `tol`, `grado`, `gradoMin`, `estandar`), `areaLibre`, `comentarios`, `resultado` (`liberado` / `no liberado`), `motivos`, `intento` y, si se liberó, `corridaId` |
+| `cal/arranques/<id>` | Los tres papeles | Arranque de calidad (SPEC-028): máquina, `area`, `formato`, `op`, etiqueta, operador, supervisor (SPEC-033), auditor, fecha, hora, turno, `requisitos`, `puntos` (`r`, `medida`, `nominal`, `tol`, `grado`, `gradoMin`, `estandar`), `areaLibre`, `comentarios`, `resultado` (`liberado` / `no liberado`), `motivos`, `intento`, `qrEstado`, `qr`, `qrExcepcion` (SPEC-036) y, si se liberó, `corridaId` |
 | `cal/corridas/<AAAA-MM-DD>_<id>` | Los tres papeles | La fecha es la de liberación (desde la v1.22.0; las de prueba anteriores no la traen). Corrida abierta por un arranque liberado: máquina, `op`, etiqueta, `arranqueId`, `liberoNomina`, `liberoNombre`, fecha, hora, `estado` (`activa` / `cerrada`), `revisiones`, `masters` (el más alto revisado), `ultimaHora`, `ultimoResultado`, `ultimoOperadorNomina`, `ultimoOperadorNombre`, `supervisorNomina`, `ultimoSupervisorNomina`, `ultimoSupervisorNombre` (SPEC-033); al cerrar, `cerrada*` y `motivoCierre` (`terminada` / `nuevo arranque`) |
 | `cal/merma2Recuperados/<id>` | Admin | Folios recuperados de `merma2Borrados` (SPEC-030): folio, quién y cuándo lo recuperó, cuándo se había borrado y el motivo |
 | `cal/borrados/<tipo>/<id>` | Admin | Copia de lo borrado (SPEC-029): `corridas`, `hallazgos`, `inspecciones`, `arranques`, `correcciones` (de hallazgos reabiertos) o `accionesMerma` (lo recuperado y la acción de un defecto), con `borradoPorNomina`, `borradoPorNombre`, `borradoEn` y `motivo`. Sirve para recuperar un registro |
 | `cal/especificaciones/<área>/<punto>` | Admin | Lo que cambió del formato de arranque: `std`, `seg`, `tol` (mm), `gradoMin`, y quién y cuándo. Lo que no está aquí viene del código (`FORMATOS_BASE`) |
+| `cal/config/qrMaquinas/<máquina>` | Admin | QR de la máquina (SPEC-036): `clave` (8 caracteres), `version`, `ts`, `porNomina`, `porNombre`. El QR impreso dice `CAL\|<máquina>\|<version>\|<clave>`; al regenerar sube la versión y el impreso anterior deja de servir |
+| `cal/config/qrExigir` | Admin | `true`: en las máquinas con QR, registrar sin los dos escaneos pide un motivo (SPEC-036, fase 2) |
 | `cal/matriz/<defecto>@<máquina>` | Admin | `defecto`, `maquina` (vacía = todas), `vars: [{nombre, peso}]`, `actualizadoPor`, `actualizadoEn` |
 | `cal/merma` | Ya nadie (hasta la v1.7.0, Admin) | La última carga del cargador anterior: `datos[línea][defecto][AAAA-MM] = metros`, `registros`, `ultimoMes`, `cargadoPor`, `cargadoEn`. Si existe, es la base histórica del foco (SPEC-018) |
 | `cal/merma2/<AAAA-MM-DD>_<id>` | Los tres papeles (formulario); Admin (Excel) | Cada rechazo. La clave empieza con su fecha para leer un mes sin índices; los de antes de la v1.8.0 tienen clave sin fecha. Campos: `origen` (`formulario` o `excel`), `ordenProduccion` (SPEC-024), `accionesQuitado` (quitado de la lista de Acciones de merma, con `porNomina`, `porNombre`, `en`, `motivo`; SPEC-029 v1.25.0), `folio` (automático, `año-N`, SPEC-026), `folioAnterior` (el que tenía antes de renumerar), `folioArchivo` (el del Excel de donde se cargó), `folio`, `etiqueta`, `etiquetaNombre`, `etiquetaCliente`, `etiquetaEnGaleria`, `maquina` (de inspección), `maquinaGenera` (la que genera el defecto; con ella cuenta el foco, SPEC-021), nómina y nombre de supervisor, operador e inspector, `defectos: [{defecto, numero, condicion, etiquetas, metros, bobinas, master}]` (`condicion`: `rechazo` o `condicionado`, sin ella se lee como rechazo; `master`: opcional; SPEC-032. Cada defecto puede traer además `recuperadoEtiquetas`, `recuperadoMetros`, `accion`, `accionPorNomina`, `accionPorNombre` y `accionEn`, registrados en Acciones, SPEC-023; y `accionEstado` (`porcerrar`, `regresada`, `cerrada`), `accionCerradaPor…`, `accionCerradaEn`, `accionComentarioCierre`, `accionRegreso…` e `historialAccion`, SPEC-034), `etiquetasTotal`, `metrosTotal` y `bobinasTotal` (solo el rechazo, SPEC-032), `metrosCondicionados`, `medDes` y `repeticiones` (copia de las medidas con que se calcularon los metros, SPEC-020), `fecha`, `turno`, `ts`, `capturoNomina`, `capturoNombre` (SPEC-017) |
@@ -311,6 +314,9 @@ igual a lo publicado.
 | En Merma, «no está en el padrón de RRHH» | La nómina no existe en `colaboradores` o se tecleó mal | Revisar la nómina; si es alguien nuevo, que RRHH lo dé de alta |
 | En Merma, «está dado de baja en RRHH» | La ficha tiene `estatus` distinto de `ACTIVO` | Es lo esperado; si la persona sigue trabajando, RRHH corrige su estatus |
 | «La etiqueta … no está en la galería» | No se ha dado de alta | Darla de alta en Galería; la inspección se puede registrar igual |
+| «Ese QR de … ya no sirve: se regeneró» | El QR pegado en la máquina es de una versión anterior | Imprimir la hoja en Galería → QR de máquinas y pegar el nuevo (SPEC-036) |
+| El lector de QR dice «Sin permiso para la cámara» | El navegador tiene bloqueada la cámara para la app | Permitir la cámara en los ajustes del sitio del navegador y volver a abrir el lector |
+| «No se pudo cargar el lector de QR» (iPhone) | Sin conexión a jsDelivr la primera vez | Revisar la conexión; el lector se descarga una vez (≈1 MB) |
 | La pantalla de marca IMPREDIMEX dura hasta 8 s | La nota de sesión compartida quedó vieja | Se quita sola; aparece la contraseña (SPEC-013) |
 
 ---

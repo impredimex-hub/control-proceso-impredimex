@@ -8,7 +8,7 @@ implementar el código.
 
 **Versión objetivo:** 1.0 — reconstrucción desde cero
 **Fecha:** 9 de septiembre de 2026
-**Versión vigente:** 1.36.1 — estados revisados contra el código el 26 de
+**Versión vigente:** 1.36.2 — estados revisados contra el código el 26 de
 noviembre de 2026
 **Metodología:** Spec-Driven Development (SDD)
 
@@ -2102,7 +2102,8 @@ y almacenamiento. Referencia: el cupo gratuito es 10 GB al mes (≈330 MB al dí
 
 # SPEC-036 — Verificación en máquina con QR
 
-**Estado:** implementado (v1.36.0; número de master desde la v1.36.1), fase 1:
+**Estado:** implementado (v1.36.0; número de master desde la v1.36.1; campos
+escaneados bloqueados desde la v1.36.2), fase 1:
 el escaneo se registra pero no se exige. La fase 2 (exigirlo) es un interruptor del administrador.
 
 ### Por qué
@@ -2168,8 +2169,17 @@ código). En las demás no se escanea ni se exige.
 - **Número de master** (rollo impreso, v1.36.1): el NRM llena el campo. En una
   corrida, donde el master se deriva (el siguiente al último revisado) y está
   bloqueado, el NRM lo **reemplaza**: manda el rollo que se tiene en la mano.
-  Si después se cambia el master a mano (máquinas sin corrida), la etiqueta
-  deja de contar como verificada.
+- **Lo escaneado no se edita** (v1.36.2): la máquina, la etiqueta y el master
+  que llenó el escaneo quedan bloqueados (con el fondo de campo automático)
+  mientras la verificación vale. Tocar otra corrida activa tampoco cambia la
+  máquina. Se sueltan:
+  - escaneando otro código: otra máquina la cambia (y entra a su corrida); otra
+    etiqueta reemplaza a la escaneada, salvo dentro de una corrida, donde la
+    etiqueta es la de la corrida y una distinta se marca como que no coincide;
+  - con **Descartar escaneo** (junto a los indicadores): los valores se quedan
+    pero se pueden editar, y el registro ya no cuenta como verificado;
+  - al grabar, al vencer los 15 minutos o con **Nuevo arranque** (que deja el
+    formulario en blanco).
 - La verificación **vale 15 minutos** y es de **un registro**: al grabar el
   arranque o la inspección se limpia y el siguiente se escanea de nuevo.
 - Lector: en Android con Chrome, el del propio navegador (`BarcodeDetector`);

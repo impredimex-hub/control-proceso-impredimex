@@ -11,6 +11,18 @@ historial del repositorio y de `SPECS.md`.
 
 ---
 
+## [1.36.2] — 2026-12-02
+
+### Cambiado
+
+- **Lo que llena el escaneo ya no se edita** (SPEC-036): máquina, etiqueta y
+  número de master quedan bloqueados mientras la verificación vale; tocar otra
+  corrida tampoco cambia la máquina. Se sueltan escaneando otro código, con
+  **Descartar escaneo**, al grabar, al vencer o con Nuevo arranque.
+- Caché del service worker a `calidad-v1.36.2`.
+
+---
+
 ## [1.36.1] — 2026-12-02
 
 ### Agregado

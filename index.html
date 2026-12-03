@@ -431,6 +431,8 @@ td.td-b .m-sel,th .m-sel{width:16px;height:16px;margin:0 6px 0 0;vertical-align:
 .qr-ok{color:var(--green);font-weight:700}
 .qr-mal{color:var(--red);font-weight:600}
 .qr-pend{color:var(--text2)}
+.qr-descartar{margin-left:auto;background:none;border:none;padding:4px 2px;color:var(--text2);
+  font:600 12px inherit;font-family:inherit;text-decoration:underline;cursor:pointer}
 .qr-nota{font-size:11.5px;color:var(--text2);margin:-4px 0 10px 2px}
 .esc-box{max-width:520px}
 .esc-vista{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:4/3}
@@ -1961,6 +1963,7 @@ function pintarCorridasActivas(){
 // Tocar la corrida en la que ya se está la suelta: etapa y máquina quedan libres
 // para elegir otra máquina o hacer un arranque. Tocar otra lleva a ella.
 function tocarCorrida(maq){
+  if(qrMaquinaBloqueada()){ toast('La máquina viene del QR: escanea otra o toca «Descartar escaneo»'); return; }   // SPEC-036
   const c = corridaActiva(maq);
   if($('f-etapa').value!=='arranque' && $('f-maquina').value===maq && c && !cambiandoMaquina){
     cambiandoMaquina = true; pintarEtapa();
@@ -1972,6 +1975,7 @@ function tocarCorrida(maq){
 // operador y hora). La corrida de la que se viene sigue activa.
 function nuevoArranque(){
   cambiandoMaquina = false; corridaFijada = null;
+  verifMaq = verifEt = null; qrErrEt = '';                                      // SPEC-036: formulario en blanco
   $('f-etapa').value = 'arranque'; $('f-maquina').value = '';
   ['f-op','f-etiqueta','f-master'].forEach(id=>{ const e = $(id); e.value = ''; e.readOnly = false; e.classList.remove('derivado-m'); e.tabIndex = 0; });
   etiquetaEscrita();
@@ -2036,6 +2040,7 @@ function estadoVerif(){
 
 function pintarVerif(){
   const caja = $('f-verif'); if(!caja || !sesion) return;
+  aplicarBloqueoQR();
   const v = estadoVerif(), ahora = Date.now();
   const vence = x => horaLocal(new Date(x.ts + QR_VENTANA_MIN*60000));
   let tm, te;
@@ -2056,6 +2061,7 @@ function pintarVerif(){
   caja.innerHTML = `<div class="qr-barra">
       <button class="btn btn-2 btn-sm qr-btn" onclick="abrirEscaner()">Escanear QR</button>
       <div class="qr-ind"><div><b>Máquina</b> ${tm}</div><div><b>Etiqueta</b> ${te}</div></div>
+      ${verifMaq || verifEt ? '<button class="qr-descartar" onclick="descartarEscaneo()">Descartar escaneo</button>' : ''}
     </div>${nota}`;
 }
 setInterval(()=>{ if(verifMaq || verifEt) pintarVerif(); }, 30000);
@@ -2069,6 +2075,24 @@ function qrDelRegistro(){
           ...(Object.keys(qr).length ? {qr} : {})};
 }
 function limpiarVerif(){ verifMaq = verifEt = null; qrErrEt = ''; pintarVerif(); }
+
+// v1.36.2: lo que llenó el escaneo (máquina, etiqueta y master) no se edita mientras la verificación
+// vale. Se suelta al grabar, al vencer, con «Descartar escaneo» o escaneando otro código.
+const qrVigente = v => v && Date.now()-v.ts <= QR_VENTANA_MIN*60000;
+const qrMaquinaBloqueada = () => !!(qrVigente(verifMaq) && $('f-maquina').value===verifMaq.maquina);
+const qrEtiquetaBloqueada = () => !!(qrVigente(verifEt) && claveEtiq($('f-etiqueta').value)===verifEt.etiqueta);
+const qrMasterBloqueado = () => !!(qrEtiquetaBloqueada() && verifEt.master && $('f-master').value.trim()===String(verifEt.master));
+function aplicarBloqueoQR(){
+  const enCorrida = !!corridaFijada;
+  $('f-maquina').disabled = (enCorrida && !cambiandoMaquina) || qrMaquinaBloqueada();
+  [['f-etiqueta', qrEtiquetaBloqueada()], ['f-master', qrMasterBloqueado()]].forEach(([id, qr])=>{
+    const e = $(id), b = enCorrida || qr;
+    e.readOnly = b; e.classList.toggle('derivado-m', b); e.tabIndex = b ? -1 : 0;
+    e.title = qr ? 'Viene del QR escaneado' : '';
+  });
+  $('f-maquina').title = qrMaquinaBloqueada() ? 'Viene del QR escaneado' : '';
+}
+function descartarEscaneo(){ limpiarVerif(); toast('Escaneo descartado: los campos se pueden editar'); }
 
 // Fase 2: con «Exigir el escaneo», sin los dos escaneos se pide escanear o un motivo.
 // Devuelve los campos del QR para el registro, o null si no se registra.
@@ -2121,7 +2145,9 @@ function procesarLectura(texto){
   }
   const lote = leerLote(texto);
   if(!lote) return {ok:false, msg:'No es un QR de máquina ni de etiqueta de rollo (no trae el lote).'};
-  const et = claveEtiq(lote.slice(0,5)), campo = $('f-etiqueta'), actual = claveEtiq(campo.value);
+  const et = claveEtiq(lote.slice(0,5)), campo = $('f-etiqueta');
+  if(!corridaFijada && qrEtiquetaBloqueada() && verifEt.etiqueta!==et){ campo.value = ''; verifEt = null; }  // otra etiqueta escaneada reemplaza a la anterior
+  const actual = claveEtiq(campo.value);
   if(actual && actual!==et){
     qrErrEt = `La leída es ${et}; ${corridaFijada ? 'la corrida es de la' : 'la escrita es la'} ${actual}`;
     verifEt = null; pintarVerif();

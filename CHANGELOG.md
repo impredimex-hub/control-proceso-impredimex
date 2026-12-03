@@ -11,6 +11,19 @@ historial del repositorio y de `SPECS.md`.
 
 ---
 
+## [1.36.3] — 2026-12-03
+
+### Cambiado
+
+- **La app abre siempre en la etapa Arranque** (SPEC-003); antes abría en
+  Seguimiento a corrida.
+- Escanear el QR de una máquina con corrida activa sigue llevando a su
+  seguimiento aunque la app abra en Arranque; se queda en el arranque solo si se
+  pidió (SPEC-036). Con la máquina escaneada se puede tocar su propia corrida.
+- Caché del service worker a `calidad-v1.36.3`.
+
+---
+
 ## [1.36.2] — 2026-12-02
 
 ### Cambiado

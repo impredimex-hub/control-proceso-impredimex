@@ -8,7 +8,7 @@ implementar el código.
 
 **Versión objetivo:** 1.0 — reconstrucción desde cero
 **Fecha:** 9 de septiembre de 2026
-**Versión vigente:** 1.36.2 — estados revisados contra el código el 26 de
+**Versión vigente:** 1.36.3 — estados revisados contra el código el 26 de
 noviembre de 2026
 **Metodología:** Spec-Driven Development (SDD)
 
@@ -215,6 +215,10 @@ Desde la v1.20.0 la etapa sí cambia lo que se pregunta: el arranque es el
 formato de liberación de cada área y el seguimiento revisa producto y variables
 por master, ligado a la corrida que abrió el arranque. El detalle está en la
 SPEC-028. Antes de esa versión las dos etapas mostraban el mismo formulario.
+
+**Al abrir la app** la etapa es siempre **Arranque** (v1.36.3; antes abría en
+Seguimiento a corrida). Al seguimiento se llega tocando una corrida activa,
+escaneando el QR de una máquina con corrida (SPEC-036) o al liberar un arranque.
 
 ---
 
@@ -2160,9 +2164,11 @@ código). En las demás no se escanea ni se exige.
   máquina y etiqueta (verificada, pendiente, vencida o que no coincide).
 - Un solo lector para los dos códigos, en cualquier orden; la cámara se queda
   abierta hasta leer los dos o hasta tocar **Listo**. Muestra el texto leído.
-- **Máquina**: si la clave y la versión son las vigentes, elige la máquina; en
-  el seguimiento, si la máquina tiene corrida activa, entra a ella (como tocar
-  su fila). Un QR con versión anterior se rechaza: «ya se regeneró».
+- **Máquina**: si la clave y la versión son las vigentes, elige la máquina. Si
+  la máquina tiene corrida activa, entra a ella (como tocar su fila), también
+  con la app recién abierta en Arranque; solo se queda en el arranque si se
+  pidió (etapa elegida, **Nuevo arranque** o **Hacer el arranque**), v1.36.3.
+  Un QR con versión anterior se rechaza: «ya se regeneró».
 - **Etiqueta**: si el campo de etiqueta está vacío, lo llena. Si ya tiene una
   (la de la corrida o la escrita) y **no coincide**, la app lo dice y no la da
   por buena; en el arranque eso puede ser material equivocado montado.
@@ -2172,7 +2178,8 @@ código). En las demás no se escanea ni se exige.
 - **Lo escaneado no se edita** (v1.36.2): la máquina, la etiqueta y el master
   que llenó el escaneo quedan bloqueados (con el fondo de campo automático)
   mientras la verificación vale. Tocar otra corrida activa tampoco cambia la
-  máquina. Se sueltan:
+  máquina, salvo para pasar del arranque a la corrida de esa misma máquina.
+  Se sueltan:
   - escaneando otro código: otra máquina la cambia (y entra a su corrida); otra
     etiqueta reemplaza a la escaneada, salvo dentro de una corrida, donde la
     etiqueta es la de la corrida y una distinta se marca como que no coincide;

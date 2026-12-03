@@ -572,10 +572,11 @@ td.td-b .m-sel,th .m-sel{width:16px;height:16px;margin:0 6px 0 0;vertical-align:
       <div id="f-verif"></div>   <!-- SPEC-036: escaneo del QR de máquina y de etiqueta -->
       <div class="row">
         <div><label>Etapa</label>
-          <select id="f-etapa" onchange="cambiandoMaquina=false; pintarEtapa()">
-            <option value="arranque">Arranque</option>
+          <select id="f-etapa" onchange="cambiandoMaquina=false; arranqueElegido = this.value==='arranque'; pintarEtapa()">
+            <!-- SPEC-003: la app abre siempre en Arranque (v1.36.3) -->
+            <option value="arranque" selected>Arranque</option>
             <!-- SPEC-028: «En proceso» pasó a llamarse así; se graba con el mismo valor -->
-            <option value="proceso" selected>Seguimiento a corrida</option>
+            <option value="proceso">Seguimiento a corrida</option>
           </select></div>
         <!-- SPEC-016: el turno sale de la hora; no se elige -->
         <div><label>Turno · automático</label>
@@ -1963,7 +1964,9 @@ function pintarCorridasActivas(){
 // Tocar la corrida en la que ya se está la suelta: etapa y máquina quedan libres
 // para elegir otra máquina o hacer un arranque. Tocar otra lleva a ella.
 function tocarCorrida(maq){
-  if(qrMaquinaBloqueada()){ toast('La máquina viene del QR: escanea otra o toca «Descartar escaneo»'); return; }   // SPEC-036
+  // SPEC-036: con la máquina escaneada solo se puede pasar del arranque a la corrida de esa misma máquina
+  if(qrMaquinaBloqueada() && (maq!==$('f-maquina').value || $('f-etapa').value!=='arranque')){
+    toast('La máquina viene del QR: escanea otra o toca «Descartar escaneo»'); return; }
   const c = corridaActiva(maq);
   if($('f-etapa').value!=='arranque' && $('f-maquina').value===maq && c && !cambiandoMaquina){
     cambiandoMaquina = true; pintarEtapa();
@@ -1974,7 +1977,7 @@ function tocarCorrida(maq){
 // «Nuevo arranque»: el formulario queda en blanco (máquina, etiqueta, OP, master,
 // operador y hora). La corrida de la que se viene sigue activa.
 function nuevoArranque(){
-  cambiandoMaquina = false; corridaFijada = null;
+  cambiandoMaquina = false; corridaFijada = null; arranqueElegido = true;
   verifMaq = verifEt = null; qrErrEt = '';                                      // SPEC-036: formulario en blanco
   $('f-etapa').value = 'arranque'; $('f-maquina').value = '';
   ['f-op','f-etiqueta','f-master'].forEach(id=>{ const e = $(id); e.value = ''; e.readOnly = false; e.classList.remove('derivado-m'); e.tabIndex = 0; });
@@ -1988,10 +1991,12 @@ function nuevoArranque(){
   $('f-etapa').scrollIntoView({block:'center', behavior:'smooth'});
 }
 function irAlArranque(){
+  arranqueElegido = true;
   $('f-etapa').value = 'arranque'; pintarEtapa();
   $('bloque-arranque').scrollIntoView({block:'start', behavior:'smooth'});
 }
 function irACorrida(maq){
+  arranqueElegido = false;
   $('f-etapa').value = 'proceso'; $('f-maquina').value = maq; maquinaElegida();
   $('f-etapa').scrollIntoView({block:'center', behavior:'smooth'});
 }
@@ -2008,6 +2013,9 @@ let QR_EXIGIR = false;                     // cal/config/qrExigir (fase 2)
 let verifMaq = null;                       // {maquina, version, ts}
 let verifEt = null;                        // {lote, etiqueta, ts, texto}
 let qrErrEt = '';                          // último aviso de la etiqueta escaneada
+// La app abre en Arranque (SPEC-003), pero eso no es elegirlo: escanear una máquina con corrida activa
+// lleva a su seguimiento, salvo que el arranque se haya pedido (etapa, «Nuevo arranque» o «Ir al arranque»).
+let arranqueElegido = false;
 
 // `CAL|FL4|3|K7Q2M9XA`: no es una liga, para que nadie la guarde como favorito.
 function leerQRMaquina(t){
@@ -2164,7 +2172,7 @@ function procesarLectura(texto){
 function aplicarMaquinaEscaneada(maq){
   if(!MAQUINAS.some(m=>m.id===maq)) return;
   const c = corridaActiva(maq);
-  if($('f-etapa').value!=='arranque' && c){
+  if(c && ($('f-etapa').value!=='arranque' || !arranqueElegido)){
     if(corridaFijada!==c._id || cambiandoMaquina) irACorrida(maq);
   } else if($('f-maquina').value!==maq){ $('f-maquina').value = maq; maquinaElegida(); }
   // Si la etiqueta se escaneó antes, entrar a la corrida no debe pisar su master.

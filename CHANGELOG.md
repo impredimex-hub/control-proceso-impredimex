@@ -11,6 +11,19 @@ historial del repositorio y de `SPECS.md`.
 
 ---
 
+## [1.36.1] — 2026-12-02
+
+### Agregado
+
+- **Número de master desde el QR del rollo impreso** (SPEC-036): al escanear la
+  etiqueta, el NRM llena el «Número de master». En una corrida reemplaza al
+  derivado (el siguiente al último revisado). El formato del QR quedó
+  documentado: `RI` + lote + NRM (3) + IMP, LAM, REF, SEL, REV, COR + CANTIDAD
+  + NCR.
+- Caché del service worker a `calidad-v1.36.1`.
+
+---
+
 ## [1.36.0] — 2026-12-02
 
 ### Agregado

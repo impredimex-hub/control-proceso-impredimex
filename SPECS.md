@@ -8,7 +8,7 @@ implementar el código.
 
 **Versión objetivo:** 1.0 — reconstrucción desde cero
 **Fecha:** 9 de septiembre de 2026
-**Versión vigente:** 1.36.0 — estados revisados contra el código el 26 de
+**Versión vigente:** 1.36.1 — estados revisados contra el código el 26 de
 noviembre de 2026
 **Metodología:** Spec-Driven Development (SDD)
 
@@ -67,7 +67,7 @@ se puede ir del documento al código y de regreso.
 | 033 | Supervisor de producción | Implementado |
 | 034 | Cierre por administrador o inspector que detectó | Implementado |
 | 035 | Lecturas bajo demanda (consumo de Firebase) | Implementado — requiere publicar los índices |
-| 036 | Verificación en máquina con QR | Implementado (fase 1: opcional) — falta confirmar qué trae el QR del rollo impreso |
+| 036 | Verificación en máquina con QR | Implementado (fase 1: opcional) |
 
 ---
 
@@ -2102,8 +2102,8 @@ y almacenamiento. Referencia: el cupo gratuito es 10 GB al mes (≈330 MB al dí
 
 # SPEC-036 — Verificación en máquina con QR
 
-**Estado:** implementado (v1.36.0), fase 1: el escaneo se registra pero no se
-exige. La fase 2 (exigirlo) es un interruptor del administrador.
+**Estado:** implementado (v1.36.0; número de master desde la v1.36.1), fase 1:
+el escaneo se registra pero no se exige. La fase 2 (exigirlo) es un interruptor del administrador.
 
 ### Por qué
 Con las hojas, calidad y supervisores llenaban desde su lugar, sin revisar ni
@@ -2146,9 +2146,13 @@ código). En las demás no se escanea ni se exige.
   `AM30029261210…` → lote `30029261210` → etiqueta `30029`.
 - La app toma el **primer grupo de 11 o más dígitos** del QR y de ahí los 11
   primeros como lote.
-- El número de **rollo master** (NRM) todavía no se usa: falta confirmar si
-  viene en el QR del rollo impreso. La app guarda el texto leído (hasta 120
-  caracteres) para revisarlo.
+- El QR del **rollo impreso** tiene campos de ancho fijo (confirmado con dos
+  etiquetas reales, v1.36.1):
+  `RI` + lote (11) + **NRM** (3) + IMP, LAM, REF, SEL, REV, COR (5 cada uno) +
+  CANTIDAD (6) + NCR (6). Ejemplo: `RI30323261118` `001` `00841` `00000`
+  `01677` `00778` `00000` `00000` `001080` `000012` → NRM 1, NCR 12.
+- El de **materia prima** empieza con `AM` y no trae número de master.
+- La app guarda el texto leído (hasta 120 caracteres).
 
 ### Cómo se escanea
 - En **Datos de la inspección** hay un botón **Escanear QR** y dos indicadores:
@@ -2161,6 +2165,11 @@ código). En las demás no se escanea ni se exige.
 - **Etiqueta**: si el campo de etiqueta está vacío, lo llena. Si ya tiene una
   (la de la corrida o la escrita) y **no coincide**, la app lo dice y no la da
   por buena; en el arranque eso puede ser material equivocado montado.
+- **Número de master** (rollo impreso, v1.36.1): el NRM llena el campo. En una
+  corrida, donde el master se deriva (el siguiente al último revisado) y está
+  bloqueado, el NRM lo **reemplaza**: manda el rollo que se tiene en la mano.
+  Si después se cambia el master a mano (máquinas sin corrida), la etiqueta
+  deja de contar como verificada.
 - La verificación **vale 15 minutos** y es de **un registro**: al grabar el
   arranque o la inspección se limpia y el siguiente se escanea de nuevo.
 - Lector: en Android con Chrome, el del propio navegador (`BarcodeDetector`);
@@ -2171,8 +2180,8 @@ código). En las demás no se escanea ni se exige.
 En el arranque y en la inspección de una máquina con QR:
 - `qrEstado`: `completo` (máquina y etiqueta), `maquina`, `etiqueta`, `sin` o
   `excepcion`.
-- `qr.maquina`: versión y hora del escaneo; `qr.etiqueta`: lote, hora y texto
-  leído.
+- `qr.maquina`: versión y hora del escaneo; `qr.etiqueta`: lote, `master`
+  (si el QR lo trae), hora y texto leído.
 - `qrExcepcion`: el motivo, cuando se registró sin escaneo con la fase 2
   activa.
 
@@ -2194,8 +2203,7 @@ que se vuelva el hueco.
    opcional. Ver en el Historial quién lo usa y qué falla en piso.
 2. **Fase 2**: activar «Exigir el escaneo».
 3. Después: avisos de patrones (ráfagas de registros en pocos minutos,
-   intervalos idénticos) y, si el QR del rollo impreso trae el NRM, validar
-   también el número de master.
+   intervalos idénticos).
 
 ---
 
@@ -2219,9 +2227,6 @@ que se vuelva el hueco.
 
 # Trabajo pendiente de definir
 
-- **Qué trae el QR del rollo impreso** (SPEC-036): si incluye el número de
-  rollo master (NRM), la verificación puede validar también el master. El lector
-  muestra el texto leído y la inspección lo guarda para revisarlo.
 - **Cuándo pasar a la fase 2** del QR (SPEC-036): después de unas dos semanas
   de uso opcional.
 - **Defectos quitados del catálogo el 24/11/2026** (ADHESIVO, FALTA DE TINTA,

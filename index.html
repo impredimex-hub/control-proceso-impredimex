@@ -589,7 +589,7 @@ td.td-b .m-sel,th .m-sel{width:16px;height:16px;margin:0 6px 0 0;vertical-align:
       <!-- SPEC-028: orden de producción; en el seguimiento, el master que se revisa -->
       <div class="row">
         <div><label>Orden de producción</label><input id="f-op" autocapitalize="characters" autocomplete="off" onchange="this.value=normOP(this.value)"></div>
-        <div id="f-master-c"><label>Número de master</label><input id="f-master" inputmode="numeric" autocomplete="off"></div>
+        <div id="f-master-c"><label>Número de master</label><input id="f-master" inputmode="numeric" autocomplete="off" oninput="pintarVerif()"></div>
       </div>
       <!-- SPEC-027: operador (nombre desde el padrón), hora y auditor automáticos -->
       <div class="row r-persona" style="margin-top:2px">
@@ -1721,7 +1721,7 @@ function fijarCorrida(c){
   // Etapa y máquina también: se sueltan con «Cambiar de máquina» o tocando otra corrida activa.
   const fija = !!c && !cambiandoMaquina;
   $('f-etapa').disabled = $('f-maquina').disabled = fija;
-  if(c) ms.value = String((+c.masters||0) + 1);
+  if(c) ms.value = String(masterEscaneado(c.etiqueta) || (+c.masters||0) + 1);   // SPEC-036: el NRM escaneado manda
   if(id === corridaFijada) return;
   const antes = corridaFijada; corridaFijada = id;
   if(c){
@@ -2012,6 +2012,16 @@ function leerQRMaquina(t){
 }
 // El lote de producción: 11 dígitos; los 5 primeros son la etiqueta.
 function leerLote(t){ const m = /\d{11,}/.exec(String(t||'')); return m ? m[0].slice(0,11) : null; }
+// Rollo impreso: `RI` + lote (11) + NRM (3) + IMP, LAM, REF, SEL, REV, COR (5 c/u) + CANTIDAD (6) + NCR (6).
+// NRM es el número de rollo master (v1.36.1). La etiqueta de materia prima (`AM…`) no lo trae.
+function leerMasterQR(t){ const m = /^RI\d{11}(\d{3})/.exec(String(t||'').trim()); const n = m ? +m[1] : 0; return n>0 ? n : null; }
+// En una corrida el master se deriva (el siguiente al último revisado) y está bloqueado; el NRM escaneado
+// lo reemplaza: manda el rollo que el inspector tiene en la mano.
+const masterVisible = () => !$('f-master-c').classList.contains('hide');
+const masterCuadra = v => !v.master || !masterVisible() || $('f-master').value.trim()===String(v.master);
+function masterEscaneado(etiqueta){
+  return verifEt && verifEt.master && verifEt.etiqueta===etiqueta && Date.now()-verifEt.ts <= QR_VENTANA_MIN*60000 ? verifEt.master : null;
+}
 const textoQRMaquina = (maq, c) => `CAL|${maq}|${c.version}|${c.clave}`;
 
 function estadoVerif(){
@@ -2020,7 +2030,7 @@ function estadoVerif(){
   const conf = QR_CONF[maq];
   const m = vigente(verifMaq) && verifMaq.maquina===maq && conf && conf.version===verifMaq.version ? verifMaq : null;
   const et = claveEtiq($('f-etiqueta').value);
-  const e = vigente(verifEt) && et && verifEt.etiqueta===et ? verifEt : null;
+  const e = vigente(verifEt) && et && verifEt.etiqueta===et && masterCuadra(verifEt) ? verifEt : null;
   return {maq, m, e, aplica: QR_MAQUINAS.includes(maq)};
 }
 
@@ -2034,9 +2044,11 @@ function pintarVerif(){
     tm = `<span class="qr-mal">El QR leído es de ${esc(verifMaq.maquina)}</span>`;
   else if(verifMaq && verifMaq.maquina===v.maq) tm = `<span class="qr-mal">Vencida: escanea otra vez</span>`;
   else tm = '<span class="qr-pend">Pendiente</span>';
-  if(v.e) te = `<span class="qr-ok">✓ ${esc(v.e.etiqueta)}</span> · lote ${esc(v.e.lote)}`;
+  if(v.e) te = `<span class="qr-ok">✓ ${esc(v.e.etiqueta)}</span> · lote ${esc(v.e.lote)}${v.e.master ? ' · master '+v.e.master : ''}`;
   else if(qrErrEt) te = `<span class="qr-mal">${esc(qrErrEt)}</span>`;
   else if(verifEt && ahora-verifEt.ts > QR_VENTANA_MIN*60000) te = `<span class="qr-mal">Vencida: escanea otra vez</span>`;
+  else if(verifEt && verifEt.etiqueta===claveEtiq($('f-etiqueta').value) && !masterCuadra(verifEt))
+    te = `<span class="qr-mal">El master leído es ${verifEt.master}, no ${esc($('f-master').value.trim()||'—')}</span>`;
   else if(verifEt) te = `<span class="qr-mal">La leída es ${esc(verifEt.etiqueta)}, no ${esc(claveEtiq($('f-etiqueta').value)||'—')}</span>`;
   else te = '<span class="qr-pend">Pendiente</span>';
   const nota = v.maq && !v.aplica ? `<div class="qr-nota">${esc(v.maq)} no tiene QR: no se verifica.</div>`
@@ -2052,7 +2064,7 @@ setInterval(()=>{ if(verifMaq || verifEt) pintarVerif(); }, 30000);
 function qrDelRegistro(){
   const v = estadoVerif(); if(!v.aplica) return {};
   const qr = sinNulos({maquina: v.m ? {version:v.m.version, ts:v.m.ts} : null,
-    etiqueta: v.e ? sinNulos({lote:v.e.lote, ts:v.e.ts, texto:v.e.texto||null}) : null});
+    etiqueta: v.e ? sinNulos({lote:v.e.lote, master:v.e.master||null, ts:v.e.ts, texto:v.e.texto||null}) : null});
   return {qrEstado: v.m && v.e ? 'completo' : v.m ? 'maquina' : v.e ? 'etiqueta' : 'sin',
           ...(Object.keys(qr).length ? {qr} : {})};
 }
@@ -2116,10 +2128,12 @@ function procesarLectura(texto){
     return {ok:false, msg:`La etiqueta escaneada es la ${et} y ${corridaFijada ? 'la corrida es de la' : 'la escrita es la'} ${actual}. Revisa el material.`};
   }
   qrErrEt = '';
-  verifEt = {lote, etiqueta:et, ts:Date.now(), texto:String(texto).slice(0,120)};
+  const master = leerMasterQR(texto);
+  verifEt = {lote, etiqueta:et, master, ts:Date.now(), texto:String(texto).slice(0,120)};
   if(!actual){ campo.value = et; etiquetaEscrita(); buscarEtiqueta(true); }
+  if(master) $('f-master').value = String(master);                     // el rollo que tiene en la mano manda
   pintarVerif();
-  return {ok:true, msg:`Etiqueta ${et} verificada (lote ${lote}).`};
+  return {ok:true, msg:`Etiqueta ${et} verificada (lote ${lote}${master ? ', master '+master : ''}).`};
 }
 function aplicarMaquinaEscaneada(maq){
   if(!MAQUINAS.some(m=>m.id===maq)) return;
@@ -2127,6 +2141,8 @@ function aplicarMaquinaEscaneada(maq){
   if($('f-etapa').value!=='arranque' && c){
     if(corridaFijada!==c._id || cambiandoMaquina) irACorrida(maq);
   } else if($('f-maquina').value!==maq){ $('f-maquina').value = maq; maquinaElegida(); }
+  // Si la etiqueta se escaneó antes, entrar a la corrida no debe pisar su master.
+  if(verifEt && verifEt.master && verifEt.etiqueta===claveEtiq($('f-etiqueta').value)) $('f-master').value = String(verifEt.master);
 }
 
 /* El lector: el del navegador (Android/Chrome) o, donde no hay, ZXing desde jsDelivr. */
